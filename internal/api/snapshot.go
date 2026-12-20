@@ -14,6 +14,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/checks"
 	"github.com/manasseh-fikadu/bield/internal/docker"
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
+	"github.com/manasseh-fikadu/bield/internal/lan"
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/ssh"
 	"github.com/manasseh-fikadu/bield/internal/store"
@@ -63,6 +64,9 @@ type sources struct {
 	// threads holds the live threads of the devices' coding tools, or is
 	// nil if Bield doesn't keep them.
 	threads *threads.Store
+	// lan is what Bield read of the devices on the local network, or nil if
+	// it doesn't read them.
+	lan *lan.Reading
 }
 
 // A machine is a device that Bield measures, once for each machine. The
@@ -106,7 +110,19 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 	if r := src.systemd; r != nil {
 		out.Collectors = append(out.Collectors, newCollector("systemd units", r.At, r.Err))
 	}
-	out.Alerts, out.Containers, out.Units = []Alert{}, []Container{}, []Unit{}
+	out.Alerts, out.Containers, out.Units, out.LAN = []Alert{}, []Container{}, []Unit{}, []LANDevice{}
+	var links map[string]LANLink
+	if r := src.lan; r != nil {
+		out.Hub.LAN = true
+		out.Collectors = append(out.Collectors, newCollector(lanCollector, r.At, r.Err))
+		var peers []tailnet.Device
+		if s.Status != nil {
+			// Bield's own node is never on the local network in embedded
+			// mode, and in host mode it's the machine, which a peer can't be.
+			peers = append([]tailnet.Device{s.Status.Self}, s.Status.Peers...)
+		}
+		out.LAN, links = newLAN(*r, peers, src.settings)
+	}
 
 	st := s.Status
 	if st == nil {
@@ -153,6 +169,9 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 			device.SSH = newDeviceSSH(d, dev.self, st.Self, src.ssh)
 		}
 		device.Docker = hasDocker(d, dev.self, hostNode, src)
+		if l, ok := links[d.ID]; ok {
+			device.LAN = &l
+		}
 		out.Devices = append(out.Devices, device)
 		// In embedded mode, the machine's own node shows what Bield's does.
 		if m.deviceID != "" && (dev.self || !d.SameMachine) {

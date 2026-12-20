@@ -1,0 +1,40 @@
+# Bield with the local network: its own machine on your tailnet (embedded
+# mode), plus every device Firewalla sees, read from the Firewalla MSP API.
+# Nothing runs on the Firewalla. See docs/lan.md.
+#
+#   cp .env.lan.example .env          # then fill it in
+#   install -m 600 /dev/null firewalla-token && $EDITOR firewalla-token
+#   sudo chown 65532:65532 firewalla-token
+#   docker compose -f compose.lan.yaml up -d --build
+#   docker compose -f compose.lan.yaml logs bield   # the link to log in to Tailscale
+services:
+  bield:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    image: bield-lan:local
+    restart: unless-stopped
+    # The host's network, so Wake-on-LAN packets reach the local network.
+    # Bield still only serves its app on the tailnet, and its login page on
+    # the host's 127.0.0.1:4700.
+    network_mode: host
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      BIELD_ADMINS: ${BIELD_ADMINS:-}
+      BIELD_HOSTNAME: ${BIELD_HOSTNAME:-bield}
+      BIELD_FIREWALLA_DOMAIN: ${BIELD_FIREWALLA_DOMAIN:?set it in .env, such as yourname.firewalla.net}
+      BIELD_FIREWALLA_TOKEN_FILE: /run/secrets/firewalla-token
+      # The LAN's broadcast address works better than 255.255.255.255 on a
+      # machine with more than one network, such as one with Docker bridges.
+      BIELD_WAKE_ADDR: ${BIELD_WAKE_ADDR:-255.255.255.255:9}
+    volumes:
+      - bield-data:/data
+      # The MSP token, readable only by the container's user (65532).
+      - ./firewalla-token:/run/secrets/firewalla-token:ro
+      # Uncomment to manage this machine's containers from Bield. Whoever can
+      # use the Docker API owns the machine, and Bield's admins can use it.
+      # - /var/run/docker.sock:/var/run/docker.sock
+    # group_add: ["999"]
+
+volumes:
+  bield-data:

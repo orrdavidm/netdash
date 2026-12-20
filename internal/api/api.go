@@ -91,6 +91,9 @@ type Options struct {
 	// Guacd opens the desktops of Windows machines. Without it, they say
 	// Bield needs guacd.
 	Guacd *desktop.Guacd
+	// Wake sends a Wake-on-LAN packet to the machine with a MAC address.
+	// Without it, POST /api/lan/{mac}/wake says Bield can't.
+	Wake func(ctx context.Context, mac string) error
 	// Tailscale is how Bield joined the tailnet, which the settings show.
 	Tailscale TailscaleMode
 	// MaxUpload is the most bytes one uploaded file may have, or 0 for the
@@ -184,6 +187,10 @@ func (h *handler) routes(rt *router) {
 	rt.read("GET /api/devices/{id}/disk", viewers, h.deviceDisk)
 	rt.read("GET /api/devices/{id}/disk/usage", admins, h.diskUsage)
 	rt.write("PUT /api/devices/{id}/settings", h.setDeviceSettings)
+	// The devices on the local network, which Firewalla sees. Waking one
+	// is for admins, and logged.
+	rt.write("PUT /api/lan/{mac}/settings", h.setLANSettings)
+	rt.write("POST /api/lan/{mac}/wake", h.wakeLAN)
 	rt.read("GET /api/devices/{id}/coding", viewers, h.deviceCoding)
 	rt.write("PUT /api/devices/{id}/coding", h.setDeviceCoding)
 	rt.read("GET /api/coding", viewers, h.fleetCoding)

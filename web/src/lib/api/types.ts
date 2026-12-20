@@ -756,6 +756,111 @@ export interface Snapshot {
    * through DERP.
    */
   relay: Relay;
+  /**
+   * LAN are the devices on the local network that Firewalla sees, both
+   * the ones on the tailnet and the rest, online first, then by name. It's
+   * empty unless Bield reads them (Hub.LAN).
+   */
+  lan: LANDevice[];
+}
+/**
+ * LANDevice is a device on the local network, which the Firewalla box that
+ * routes it sees.
+ */
+export interface LANDevice {
+  /**
+   * ID is "lan:" and its MAC address, which is also the ID its settings
+   * and alerts are kept under.
+   */
+  id: string;
+  /**
+   * MAC is its hardware address, such as aa:bb:cc:dd:ee:ff.
+   */
+  mac: string;
+  /**
+   * Name is the display name an admin gave it in Bield, or else the name
+   * Firewalla shows, or else its vendor and the end of its MAC address.
+   */
+  name: string;
+  /**
+   * FirewallaName is the name Firewalla shows for it, if any.
+   */
+  firewallaName: string;
+  /**
+   * IP is its address on the local network, if Firewalla knows one.
+   */
+  ip?: string;
+  /**
+   * Vendor is the maker its MAC address belongs to, such as "Apple Inc.".
+   */
+  vendor?: string;
+  /**
+   * Network and Group are the names of the Firewalla network and device
+   * group it's in, if any.
+   */
+  network?: string;
+  group?: string;
+  /**
+   * Online reports whether Firewalla sees it on the network now.
+   */
+  online: boolean;
+  status: Status;
+  /**
+   * LastSeen is when Firewalla last saw it, if it says.
+   */
+  lastSeen?: string /* RFC 3339 */;
+  /**
+   * DeviceID is the ID of the tailnet device it is, if Bield matched it to
+   * one, by the address Bield reaches the device at or by name.
+   */
+  deviceId?: string;
+  /**
+   * Settings are what admins set for it in Bield.
+   */
+  settings: LANSettings;
+}
+/**
+ * LANSettings are what admins set for a device on the local network.
+ */
+export interface LANSettings {
+  /**
+   * DisplayName is shown instead of Firewalla's name, unless it's empty.
+   */
+  displayName: string;
+  /**
+   * AlertOffline says whether to raise an alert when Firewalla stops
+   * seeing it. It's off by default, since most devices on a home network,
+   * such as phones and TVs, come and go.
+   */
+  alertOffline: boolean;
+  /**
+   * Notes are anything admins want to remember about it. Viewers can read
+   * them too.
+   */
+  notes: string;
+}
+/**
+ * SetLANSettings is the body of PUT /api/lan/{mac}/settings, which replaces
+ * a local network device's settings.
+ */
+export interface SetLANSettings {
+  displayName: string;
+  alertOffline: boolean;
+  notes: string;
+}
+/**
+ * LANLink ties a tailnet device to the device on the local network it is.
+ */
+export interface LANLink {
+  /**
+   * ID is the LANDevice's ID.
+   */
+  id: string;
+  mac: string;
+  /**
+   * IP is its address on the local network, if Firewalla knows one.
+   */
+  ip?: string;
 }
 /**
  * Relay suggests a peer relay: a machine of yours that carries traffic
@@ -838,6 +943,11 @@ export interface Hub {
    * can't open terminals or files, or change Docker, and the app says so.
    */
   demo: boolean;
+  /**
+   * LAN is whether Bield lists the devices on the local network from
+   * Firewalla, so the app shows them.
+   */
+  lan: boolean;
   /**
    * Update is a newer release of Bield than the one running, if Bield
    * found one. It's nil if admins turned the check off.
@@ -1071,6 +1181,11 @@ export interface Device {
    * Self marks Bield's own node.
    */
   self?: boolean;
+  /**
+   * LAN is the device on the local network that this one is, if Bield
+   * reads the local network and matched it, which Wake-on-LAN needs.
+   */
+  lan?: LANLink;
   status: Status;
   /**
    * StatusReason says why the device has its status, such as
@@ -2302,9 +2417,14 @@ export const AlertSourceBudget = "budget";
  */
 export const AlertSourceThread = "thread";
 /**
+ * AlertSourceLAN is a device on the local network, which isn't on the
+ * tailnet, that Firewalla stopped seeing.
+ */
+export const AlertSourceLAN = "lan";
+/**
  * The sources of an Alert.
  */
-export type AlertSource = typeof AlertSourceDevice | typeof AlertSourceAgent | typeof AlertSourceMetrics | typeof AlertSourceCheck | typeof AlertSourceContainer | typeof AlertSourceUnit | typeof AlertSourceCollector | typeof AlertSourceBudget | typeof AlertSourceThread;
+export type AlertSource = typeof AlertSourceDevice | typeof AlertSourceAgent | typeof AlertSourceMetrics | typeof AlertSourceCheck | typeof AlertSourceContainer | typeof AlertSourceUnit | typeof AlertSourceCollector | typeof AlertSourceBudget | typeof AlertSourceThread | typeof AlertSourceLAN;
 /**
  * AlertSeverity says how much an alert matters.
  */
@@ -2435,6 +2555,11 @@ export type EventLevel = typeof EventLevelInfo | typeof EventLevelSuccess | type
  */
 export const EventKindDevice = "device";
 /**
+ * EventKindLAN is something an admin did to a device on the local
+ * network, such as waking it.
+ */
+export const EventKindLAN = "lan";
+/**
  * EventKindAgent is an agent that enrolled, was revoked or uninstalled,
  * or started or stopped reporting.
  */
@@ -2504,7 +2629,7 @@ export const EventKindUpgrade = "upgrade";
 /**
  * The kinds of Event.
  */
-export type EventKind = typeof EventKindDevice | typeof EventKindAgent | typeof EventKindAlert | typeof EventKindCheck | typeof EventKindContainer | typeof EventKindAccess | typeof EventKindSettings | typeof EventKindSSH | typeof EventKindTerminal | typeof EventKindFiles | typeof EventKindNotification | typeof EventKindEditor | typeof EventKindDesktop | typeof EventKindProcess | typeof EventKindUpgrade;
+export type EventKind = typeof EventKindDevice | typeof EventKindLAN | typeof EventKindAgent | typeof EventKindAlert | typeof EventKindCheck | typeof EventKindContainer | typeof EventKindAccess | typeof EventKindSettings | typeof EventKindSSH | typeof EventKindTerminal | typeof EventKindFiles | typeof EventKindNotification | typeof EventKindEditor | typeof EventKindDesktop | typeof EventKindProcess | typeof EventKindUpgrade;
 /**
  * EventList is the response to GET /api/events?before=&after=&limit=&kind=&device=:
  * events, newest first. Before and After are event IDs.

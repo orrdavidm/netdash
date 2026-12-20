@@ -17,5 +17,8 @@ coverage.html
 # Environment and editors
 .env
 .env.*
+!.env.lan.example
+# The Firewalla MSP token for compose.lan.yaml
+/firewalla-token
 .DS_Store
 .idea/

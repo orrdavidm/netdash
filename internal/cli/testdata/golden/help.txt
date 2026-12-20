@@ -24,6 +24,9 @@ Commands that talk to a running Bield:
   checks pause <check>                  stop a check from running until you resume it (admins)
   checks resume <check>                 run a paused check again (admins)
   checks delete <check>                 delete a check and its history (admins)
+  lan                                   list the devices on the local network that Firewalla sees
+  lan show <host>                       show a device on the local network
+  lan wake <host>                       send a Wake-on-LAN packet to a device on the local network (admins)
   docker ps [device]                    list containers
   docker images [device]                list images
   docker volumes [device]               list volumes

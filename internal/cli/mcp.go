@@ -145,6 +145,7 @@ func toolDescription(c *Command) string {
 var argDescriptions = map[string]string{
 	"device":    "the device: its ID or a name, as the devices tool lists them",
 	"check":     "the check: its ID or name, as the checks tool lists them",
+	"host":      "the device on the local network: its MAC address, its name, or the tailnet device it is, as the lan tool lists them",
 	"container": "the container: its name or the start of its ID",
 	"unit":      "the systemd service, such as nginx or nginx.service",
 	"pid":       "the process's PID, as the devices usage tool lists them",

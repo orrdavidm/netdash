@@ -183,6 +183,18 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 		add(cond)
 	}
 
+	if rules.Offline {
+		for _, d := range snap.LAN {
+			if gone, ok := lanOffline(d, src.thresholdsFor(d.ID).OfflineAfter(), now); ok {
+				add(alerts.Condition{
+					Key: "lan-offline:" + d.ID, Source: string(AlertSourceLAN), Severity: alerts.Warning,
+					Title:  d.Name + " is offline",
+					Detail: "Firewalla last saw it on the local network " + ago(gone) + ".",
+				})
+			}
+		}
+	}
+
 	for _, c := range snap.Collectors {
 		if !rules.Collectors || c.State != CollectorStateFailing {
 			continue
@@ -233,6 +245,10 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 	if r := src.systemd; r != nil {
 		unitsFresh = fresh(r.At, r.Err, now)
 	}
+	var lanFresh bool
+	if r := src.lan; r != nil {
+		lanFresh = fresh(r.At, r.Err, now)
+	}
 	isFresh := func(key, source, deviceID string) bool {
 		// An alert of a rule that's turned off has nothing to wait for.
 		if !ruleOn(rules, key) {
@@ -269,6 +285,10 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 		case AlertSourceBudget:
 			// A budget that was removed has nothing to wait for either.
 			return src.budgetFresh
+		case AlertSourceLAN:
+			// One that Bield stopped reading the local network for has
+			// nothing to wait for.
+			return src.lan == nil || lanFresh
 		}
 		return false
 	}
@@ -314,7 +334,7 @@ func replied(d Device) bool {
 func ruleOn(r settings.Rules, key string) bool {
 	kind, _, _ := strings.Cut(key, ":")
 	switch kind {
-	case "offline":
+	case "offline", "lan-offline":
 		return r.Offline
 	case "relayed":
 		return r.Relayed

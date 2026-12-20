@@ -538,3 +538,17 @@ func (c *Client) StopDesktop(ctx context.Context, device string) (s api.DesktopS
 func (c *Client) RemoveVirtualDesktop(ctx context.Context, device string) (r api.DesktopRemove, err error) {
 	return r, c.do(ctx, http.MethodDelete, desktopPath(device, "/virtual"), nil, nil, &r)
 }
+
+// lanPath returns the path of a device on the local network under
+// /api/lan, by its MAC address.
+func lanPath(mac, rest string) string { return "/api/lan/" + url.PathEscape(mac) + rest }
+
+// SetLANSettings replaces the settings of a device on the local network.
+func (c *Client) SetLANSettings(ctx context.Context, mac string, in api.SetLANSettings) (s api.LANSettings, err error) {
+	return s, c.do(ctx, http.MethodPut, lanPath(mac, "/settings"), nil, in, &s)
+}
+
+// WakeLAN sends a Wake-on-LAN packet to a device on the local network.
+func (c *Client) WakeLAN(ctx context.Context, mac string) error {
+	return c.do(ctx, http.MethodPost, lanPath(mac, "/wake"), nil, nil, nil)
+}

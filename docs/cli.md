@@ -43,6 +43,9 @@ For shell completion, `bield completion bash` prints a script for bash (`source 
 | `bield checks show`, `history <check>` | A check, and its uptime and latency over time | viewer |
 | `bield checks run`, `pause`, `resume`, `delete <check>` | Run a check now, stop or restart it, or delete it | admin |
 | `bield checks add` | Add a check on a URL, a TCP port or a host name | admin |
+| `bield lan` | The devices on the local network that Firewalla sees, and the tailnet device each one is. `--offline` and `--group` pick some | viewer |
+| `bield lan show <host>` | A device on the local network, by its MAC address, name or tailnet device | viewer |
+| `bield lan wake <host>` | Send a Wake-on-LAN packet to a device on the local network | admin |
 | `bield docker ps`, `images`, `volumes`, `networks` `[device]` | Docker on one device, or on every device that has it | viewer |
 | `bield docker start`, `stop`, `restart <device> <container>` | Control a container | admin |
 | `bield disk <device>` | A device's [file systems](ssh.md#disks), how full they are and their inodes | viewer |

@@ -30,6 +30,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/editor"
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
 	"github.com/manasseh-fikadu/bield/internal/inference"
+	"github.com/manasseh-fikadu/bield/internal/lan"
 	"github.com/manasseh-fikadu/bield/internal/notify"
 	"github.com/manasseh-fikadu/bield/internal/release"
 	"github.com/manasseh-fikadu/bield/internal/settings"
@@ -93,6 +94,13 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	ui := web.FS()
 	if ui == nil && devUI == nil {
 		logger.Warn("built without the web UI, so only /api is served; `make build` embeds it")
+	}
+
+	// The local network's source is set up before anything starts, so a
+	// token file that can't be read fails at once.
+	lanSource, err := newLANSource(cfg)
+	if err != nil {
+		return err
 	}
 
 	dbPath := filepath.Join(cfg.DataDir, "bield.db")
@@ -371,6 +379,17 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		wg.Go(func() { units.Run(ctx) })
 		feedOpts.Systemd, feedOpts.SystemdChanged = units.Reading, units.Changes()
 	}
+	var wake func(context.Context, string) error
+	if world != nil {
+		lanSource = world.LAN()
+		// The demo's devices are made up, and the API refuses to wake them.
+	}
+	if lanSource != nil {
+		devices := lan.NewCollector(lan.Options{Source: lanSource, Logger: logger})
+		wg.Go(func() { devices.Run(ctx) })
+		feedOpts.LAN, feedOpts.LANChanged = devices.Reading, devices.Changes()
+		wake = lan.Waker{Addr: cfg.WakeAddr}.Wake
+	}
 	feed := api.NewFeed(feedOpts)
 	// Notifications go out through the node too, so a channel can send to a
 	// server on the tailnet as well as to one on the internet.
@@ -419,6 +438,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		Tailscale: api.TailscaleMode(cfg.Tailscale),
 		Demo:      world != nil,
 		Inference: inferenceStore,
+		Wake:      wake,
 		AppURL:    res.url,
 		Stopping:  stopping,
 		Logger:    logger,
@@ -438,6 +458,26 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		logger.Info("shutting down")
 	}
 	return srvs.stop(ctx)
+}
+
+// newLANSource returns where Bield lists the devices on the local network
+// from: Firewalla's MSP API, if cfg names one, or else nil.
+func newLANSource(cfg config.Config) (lan.Source, error) {
+	if cfg.FirewallaDomain == "" || cfg.Demo {
+		return nil, nil
+	}
+	token := cfg.FirewallaToken
+	if cfg.FirewallaTokenFile != "" {
+		b, err := os.ReadFile(cfg.FirewallaTokenFile)
+		if err != nil {
+			return nil, fmt.Errorf("read the Firewalla token: %w", err)
+		}
+		token = strings.TrimSpace(string(b))
+	}
+	if token == "" {
+		return nil, errors.New("the Firewalla token is empty")
+	}
+	return lan.NewMSP(cfg.FirewallaDomain, token, nil), nil
 }
 
 // dockerTargets returns the machines whose containers Bield records the use

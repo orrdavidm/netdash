@@ -16,6 +16,7 @@
 	import { levelText, limitsOf } from '#lib/device.js';
 	import AddAgent from '#lib/devices/AddAgent.svelte';
 	import DeviceActions from '#lib/devices/DeviceActions.svelte';
+	import WakeButton from '#lib/lan/WakeButton.svelte';
 	import DeviceHistory from '#lib/devices/DeviceHistory.svelte';
 	import DeviceSettingsDialog from '#lib/devices/DeviceSettingsDialog.svelte';
 	import DesktopCard from '#lib/devices/DesktopCard.svelte';
@@ -167,6 +168,9 @@
 		</div>
 		<div class="flex flex-wrap items-center gap-1.5">
 			<DeviceActions {device} {editor} {desktop} />
+			{#if device.lan && !device.online}
+				<WakeButton mac={device.lan.mac} name={device.name} size="sm" variant="secondary" />
+			{/if}
 			<AdminOnly>
 				<Button variant="ghost" onclick={() => (editing = true)}>Edit</Button>
 			</AdminOnly>
@@ -354,6 +358,12 @@
 					<DataRow flat label="Tailnet IP" copy={tailnetIP(device)}>
 						{tailnetIP(device) ?? '—'}
 					</DataRow>
+					{#if device.lan}
+						{#if device.lan.ip}
+							<DataRow flat label="LAN IP" copy={device.lan.ip}>{device.lan.ip}</DataRow>
+						{/if}
+						<DataRow flat label="MAC" copy={device.lan.mac}>{device.lan.mac}</DataRow>
+					{/if}
 					{#if ipv6(device) && ipv6(device) !== tailnetIP(device)}
 						<DataRow flat label="IPv6" copy={ipv6(device)}>{ipv6(device)}</DataRow>
 					{/if}

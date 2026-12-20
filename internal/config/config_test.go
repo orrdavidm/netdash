@@ -25,6 +25,7 @@ func TestParse(t *testing.T) {
 		DemoDays:    config.DefaultDemoDays,
 		EditorPorts: config.PortRange{First: 4710, Last: 4799},
 		ReleasesURL: release.DefaultURL,
+		WakeAddr:    config.DefaultWakeAddr,
 	}
 	with := func(change func(*config.Config)) config.Config {
 		cfg := defaults
@@ -43,6 +44,30 @@ func TestParse(t *testing.T) {
 			name: "defaults",
 			want: defaults,
 		},
+		{
+			name: "firewalla token from the environment",
+			env:  map[string]string{"BIELD_FIREWALLA_DOMAIN": "home.firewalla.net", "BIELD_FIREWALLA_TOKEN": " tok \n"},
+			want: with(func(c *config.Config) { c.FirewallaDomain, c.FirewallaToken = "home.firewalla.net", "tok" }),
+		},
+		{
+			name: "firewalla token file",
+			args: []string{"--firewalla-domain", "home.firewalla.net", "--firewalla-token-file", "/run/secrets/fw", "--wake-addr", "192.168.1.255:9"},
+			want: with(func(c *config.Config) {
+				c.FirewallaDomain, c.FirewallaTokenFile, c.WakeAddr = "home.firewalla.net", "/run/secrets/fw", "192.168.1.255:9"
+			}),
+		},
+		{name: "firewalla domain without a token", args: []string{"--firewalla-domain", "home.firewalla.net"}, wantErr: true},
+		{name: "firewalla token without a domain", env: map[string]string{"BIELD_FIREWALLA_TOKEN": "tok"}, wantErr: true},
+		{
+			name: "firewalla token twice", args: []string{"--firewalla-domain", "home.firewalla.net", "--firewalla-token-file", "/f"},
+			env: map[string]string{"BIELD_FIREWALLA_TOKEN": "tok"}, wantErr: true,
+		},
+		{
+			name: "firewalla domain with a scheme", args: []string{"--firewalla-domain", "https://home.firewalla.net"},
+			env: map[string]string{"BIELD_FIREWALLA_TOKEN": "tok"}, wantErr: true,
+		},
+		{name: "wake address that isn't IPv4", args: []string{"--wake-addr", "[ff02::1]:9"}, wantErr: true},
+		{name: "wake address without a port", args: []string{"--wake-addr", "192.168.1.255"}, wantErr: true},
 		{
 			name: "environment",
 			env: map[string]string{
@@ -78,6 +103,7 @@ func TestParse(t *testing.T) {
 				EditorPorts: config.PortRange{First: 9000, Last: 9009},
 				Installed:   config.InstalledScript,
 				ReleasesURL: "https://mirror.example/bield/releases",
+				WakeAddr:    config.DefaultWakeAddr,
 			},
 		},
 		{

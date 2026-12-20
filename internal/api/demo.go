@@ -86,6 +86,7 @@ var demoRefusals = []demoRefusal{
 		"POST /api/devices/{id}/agent/uninstall",
 		"DELETE /api/devices/{id}/agent",
 	}},
+	{"Wake-on-LAN is", []string{"POST /api/lan/{mac}/wake"}},
 	{"Changing who can use Bield is", []string{
 		"PATCH /api/access",
 		"PUT /api/access/users/{login}",

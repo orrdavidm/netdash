@@ -49,6 +49,9 @@ const (
 	// DefaultEditorPorts are the ports devices' editors are served on: one
 	// port each, for 90 devices.
 	DefaultEditorPorts = "4710-4799"
+	// DefaultWakeAddr is the same as lan.DefaultWakeAddr, which config
+	// doesn't import.
+	DefaultWakeAddr = "255.255.255.255:9"
 )
 
 // The most a demo can have: devices, and days of history.
@@ -115,6 +118,19 @@ type Config struct {
 	// ReleasesURL is the page of Bield's releases, where it looks for a
 	// newer one. install.sh downloads from the same place.
 	ReleasesURL string
+	// FirewallaDomain is the domain of the Firewalla MSP API that Bield
+	// lists the devices on the local network from, such as
+	// example.firewalla.net, or "" to leave the local network out.
+	FirewallaDomain string
+	// FirewallaToken is the MSP API's personal access token, from
+	// BIELD_FIREWALLA_TOKEN. It has no flag, since a flag's value shows in
+	// the list of processes. FirewallaTokenFile names a file that holds it
+	// instead.
+	FirewallaToken     string
+	FirewallaTokenFile string
+	// WakeAddr is the broadcast address and port that Wake-on-LAN packets
+	// go to, such as 192.168.1.255:9.
+	WakeAddr string
 }
 
 // Parse reads the serve command's flags from args. A flag that isn't given falls
@@ -162,6 +178,12 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 		"`number` of days of history the demo starts with (env BIELD_DEMO_DAYS)")
 	fs.StringVar(&cfg.Installed, "installed", envOr(getenv, "BIELD_INSTALLED", ""),
 		"`how` Bield was installed: \"script\" by install.sh, whose upgrade service installs newer releases, or \"docker\" (env BIELD_INSTALLED)")
+	fs.StringVar(&cfg.FirewallaDomain, "firewalla-domain", envOr(getenv, "BIELD_FIREWALLA_DOMAIN", ""),
+		"`domain` of the Firewalla MSP API to list the devices on the local network from, such as example.firewalla.net (env BIELD_FIREWALLA_DOMAIN)")
+	fs.StringVar(&cfg.FirewallaTokenFile, "firewalla-token-file", envOr(getenv, "BIELD_FIREWALLA_TOKEN_FILE", ""),
+		"`file` that holds the Firewalla MSP API's personal access token, or set BIELD_FIREWALLA_TOKEN (env BIELD_FIREWALLA_TOKEN_FILE)")
+	fs.StringVar(&cfg.WakeAddr, "wake-addr", envOr(getenv, "BIELD_WAKE_ADDR", DefaultWakeAddr),
+		"broadcast `address` and port to send Wake-on-LAN packets to, such as 192.168.1.255:9 (env BIELD_WAKE_ADDR)")
 	fs.StringVar(&cfg.ReleasesURL, "releases-url", envOr(getenv, "BIELD_RELEASES_URL", release.DefaultURL),
 		"`URL` of the page of Bield's releases, to look for a newer one at (env BIELD_RELEASES_URL)")
 
@@ -184,6 +206,7 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 		return Config{}, daysErr
 	}
 	cfg.Admins = splitList(*admins)
+	cfg.FirewallaToken = strings.TrimSpace(getenv("BIELD_FIREWALLA_TOKEN"))
 	ports, err := ParsePortRange(*editorPorts)
 	if err != nil {
 		return Config{}, fmt.Errorf("editor ports: %w", err)
@@ -207,6 +230,12 @@ func (cfg Config) validate() error {
 	if u, err := url.Parse(cfg.ReleasesURL); cfg.ReleasesURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
 		return fmt.Errorf("releases URL %q isn't an http:// or https:// URL", cfg.ReleasesURL)
 	}
+	if err := cfg.validateFirewalla(); err != nil {
+		return err
+	}
+	if host, port, err := net.SplitHostPort(cfg.WakeAddr); err != nil || net.ParseIP(host).To4() == nil || port == "" {
+		return fmt.Errorf("wake address %q isn't an IPv4 address and port, such as 192.168.1.255:9", cfg.WakeAddr)
+	}
 	if cfg.Guacd != "" {
 		if _, port, err := net.SplitHostPort(cfg.Guacd); err != nil || port == "" {
 			return fmt.Errorf("guacd %q isn't a host and port, such as 127.0.0.1:4822", cfg.Guacd)
@@ -229,6 +258,43 @@ func (cfg Config) validate() error {
 		}
 	}
 	return nil
+}
+
+// validateFirewalla checks the settings for listing the local network's
+// devices from Firewalla.
+func (cfg Config) validateFirewalla() error {
+	switch {
+	case cfg.FirewallaDomain == "" && (cfg.FirewallaToken != "" || cfg.FirewallaTokenFile != ""):
+		return errors.New("a Firewalla token needs --firewalla-domain or BIELD_FIREWALLA_DOMAIN too")
+	case cfg.FirewallaDomain == "":
+		return nil
+	case cfg.FirewallaToken != "" && cfg.FirewallaTokenFile != "":
+		return errors.New("set BIELD_FIREWALLA_TOKEN or a token file, not both")
+	case cfg.FirewallaToken == "" && cfg.FirewallaTokenFile == "":
+		return errors.New("the Firewalla domain needs a token: set BIELD_FIREWALLA_TOKEN or --firewalla-token-file")
+	case !validDomain(cfg.FirewallaDomain):
+		return fmt.Errorf("firewalla domain %q isn't a domain name, such as example.firewalla.net", cfg.FirewallaDomain)
+	}
+	return nil
+}
+
+// validDomain reports whether s is a domain name and nothing else: no
+// scheme, port or path.
+func validDomain(s string) bool {
+	if len(s) > 253 || !strings.Contains(s, ".") {
+		return false
+	}
+	for label := range strings.SplitSeq(s, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // validateMode checks the settings for the way Bield runs: a demo, whose

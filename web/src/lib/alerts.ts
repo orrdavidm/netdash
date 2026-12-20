@@ -185,6 +185,7 @@ export function groupContainers(containers: Container[]): ContainerGroup[] {
 
 export const eventKindLabels: Record<EventKind, string> = {
 	device: 'Devices',
+	lan: 'Local network',
 	agent: 'Agents',
 	alert: 'Alerts',
 	check: 'Checks',

@@ -1,0 +1,36 @@
+# Builds this fork's image from source, web app included, for a machine of
+# your own such as linimax. Bield's own Dockerfile packs binaries that
+# GoReleaser made; this one makes them itself, so it needs nothing but Docker.
+#
+#   docker compose -f compose.lan.yaml build
+#
+# The build downloads Go modules, the web app's packages (SheetJS among
+# them, from cdn.sheetjs.com) and the base images.
+
+FROM oven/bun:1 AS web
+WORKDIR /src/web
+COPY web/package.json web/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/ ./
+RUN bun run build
+
+FROM golang:1.27 AS bin
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/build ./web/build
+ARG VERSION=lan-fork
+RUN CGO_ENABLED=0 go build -tags ui -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bield ./cmd/bield
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=bin /out/bield /usr/local/bin/bield
+USER 65532:65532
+WORKDIR /data
+ENV BIELD_DATA_DIR=/data
+ENV BIELD_INSTALLED=docker
+VOLUME /data
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["/usr/local/bin/bield", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/bield"]
+CMD ["serve"]

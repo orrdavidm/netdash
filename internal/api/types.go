@@ -537,6 +537,73 @@ type Snapshot struct {
 	// Relay is Bield's suggestion of a peer relay for the devices it reaches
 	// through DERP.
 	Relay Relay `json:"relay"`
+	// LAN are the devices on the local network that Firewalla sees, both
+	// the ones on the tailnet and the rest, online first, then by name. It's
+	// empty unless Bield reads them (Hub.LAN).
+	LAN []LANDevice `json:"lan"`
+}
+
+// LANDevice is a device on the local network, which the Firewalla box that
+// routes it sees.
+type LANDevice struct {
+	// ID is "lan:" and its MAC address, which is also the ID its settings
+	// and alerts are kept under.
+	ID string `json:"id"`
+	// MAC is its hardware address, such as aa:bb:cc:dd:ee:ff.
+	MAC string `json:"mac"`
+	// Name is the display name an admin gave it in Bield, or else the name
+	// Firewalla shows, or else its vendor and the end of its MAC address.
+	Name string `json:"name"`
+	// FirewallaName is the name Firewalla shows for it, if any.
+	FirewallaName string `json:"firewallaName"`
+	// IP is its address on the local network, if Firewalla knows one.
+	IP string `json:"ip,omitempty"`
+	// Vendor is the maker its MAC address belongs to, such as "Apple Inc.".
+	Vendor string `json:"vendor,omitempty"`
+	// Network and Group are the names of the Firewalla network and device
+	// group it's in, if any.
+	Network string `json:"network,omitempty"`
+	Group   string `json:"group,omitempty"`
+	// Online reports whether Firewalla sees it on the network now.
+	Online bool   `json:"online"`
+	Status Status `json:"status"`
+	// LastSeen is when Firewalla last saw it, if it says.
+	LastSeen *time.Time `json:"lastSeen,omitempty"`
+	// DeviceID is the ID of the tailnet device it is, if Bield matched it to
+	// one, by the address Bield reaches the device at or by name.
+	DeviceID string `json:"deviceId,omitempty"`
+	// Settings are what admins set for it in Bield.
+	Settings LANSettings `json:"settings"`
+}
+
+// LANSettings are what admins set for a device on the local network.
+type LANSettings struct {
+	// DisplayName is shown instead of Firewalla's name, unless it's empty.
+	DisplayName string `json:"displayName"`
+	// AlertOffline says whether to raise an alert when Firewalla stops
+	// seeing it. It's off by default, since most devices on a home network,
+	// such as phones and TVs, come and go.
+	AlertOffline bool `json:"alertOffline"`
+	// Notes are anything admins want to remember about it. Viewers can read
+	// them too.
+	Notes string `json:"notes"`
+}
+
+// SetLANSettings is the body of PUT /api/lan/{mac}/settings, which replaces
+// a local network device's settings.
+type SetLANSettings struct {
+	DisplayName  string `json:"displayName"`
+	AlertOffline bool   `json:"alertOffline"`
+	Notes        string `json:"notes"`
+}
+
+// LANLink ties a tailnet device to the device on the local network it is.
+type LANLink struct {
+	// ID is the LANDevice's ID.
+	ID  string `json:"id"`
+	MAC string `json:"mac"`
+	// IP is its address on the local network, if Firewalla knows one.
+	IP string `json:"ip,omitempty"`
 }
 
 // Relay suggests a peer relay: a machine of yours that carries traffic
@@ -592,6 +659,9 @@ type Hub struct {
 	// Demo is whether this Bield runs a demo, whose tailnet is made up. It
 	// can't open terminals or files, or change Docker, and the app says so.
 	Demo bool `json:"demo"`
+	// LAN is whether Bield lists the devices on the local network from
+	// Firewalla, so the app shows them.
+	LAN bool `json:"lan"`
 	// Update is a newer release of Bield than the one running, if Bield
 	// found one. It's nil if admins turned the check off.
 	Update *HubUpdate `json:"update,omitempty"`
@@ -738,8 +808,11 @@ type Device struct {
 	// knows.
 	LastSeen *time.Time `json:"lastSeen,omitempty"`
 	// Self marks Bield's own node.
-	Self   bool   `json:"self,omitempty"`
-	Status Status `json:"status"`
+	Self bool `json:"self,omitempty"`
+	// LAN is the device on the local network that this one is, if Bield
+	// reads the local network and matched it, which Wake-on-LAN needs.
+	LAN    *LANLink `json:"lan,omitempty"`
+	Status Status   `json:"status"`
 	// StatusReason says why the device has its status, such as
 	// "Disk 91% full".
 	StatusReason string `json:"statusReason"`
@@ -1567,6 +1640,9 @@ const (
 	AlertSourceBudget AlertSource = "budget"
 	// AlertSourceThread is a coding tool's thread that waits on the user.
 	AlertSourceThread AlertSource = "thread"
+	// AlertSourceLAN is a device on the local network, which isn't on the
+	// tailnet, that Firewalla stopped seeing.
+	AlertSourceLAN AlertSource = "lan"
 )
 
 // AlertSeverity says how much an alert matters.
@@ -1672,6 +1748,9 @@ const (
 	// EventKindDevice is a device that joined, left, went offline or came
 	// online, or whose settings an admin changed.
 	EventKindDevice EventKind = "device"
+	// EventKindLAN is something an admin did to a device on the local
+	// network, such as waking it.
+	EventKindLAN EventKind = "lan"
 	// EventKindAgent is an agent that enrolled, was revoked or uninstalled,
 	// or started or stopped reporting.
 	EventKindAgent EventKind = "agent"

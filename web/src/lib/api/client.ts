@@ -39,6 +39,7 @@ import type {
 	HealthHistory,
 	HubUpdate,
 	InstalledServices,
+	LANSettings,
 	Me,
 	NewAPIToken,
 	NewAPITokenResult,
@@ -49,6 +50,7 @@ import type {
 	SetDesktop,
 	SetDesktopVNC,
 	SetDeviceSettings,
+	SetLANSettings,
 	SettingsView,
 	SetSSH,
 	SSHSetup,
@@ -211,6 +213,21 @@ export function putDeviceSettings(
 ): Promise<DeviceSettings> {
 	return mutate('PUT', `devices/${encodeURIComponent(id)}/settings`, settings, {
 		success: 'Saved'
+	});
+}
+
+/** Replaces the settings of a device on the local network, and says so in a toast. Admins only. */
+export function putLANSettings(mac: string, settings: SetLANSettings): Promise<LANSettings> {
+	return mutate('PUT', `lan/${encodeURIComponent(mac)}/settings`, settings, { success: 'Saved' });
+}
+
+/**
+ * Sends a Wake-on-LAN packet to a device on the local network, and says so in a toast. Sending it
+ * doesn't mean the device woke up. Admins only.
+ */
+export function wakeLAN(mac: string, name: string): Promise<void> {
+	return mutate('POST', `lan/${encodeURIComponent(mac)}/wake`, undefined, {
+		success: `Sent a wake-up packet to ${name}`
 	});
 }
 

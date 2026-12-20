@@ -10,6 +10,7 @@ func init() {
 		alertCommands(),
 		eventCommands(),
 		checkCommands(),
+		lanCommands(),
 		dockerCommands(),
 		controlCommands(),
 		diskCommands(),

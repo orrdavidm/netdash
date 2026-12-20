@@ -17,6 +17,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/checks"
 	"github.com/manasseh-fikadu/bield/internal/docker"
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
+	"github.com/manasseh-fikadu/bield/internal/lan"
 	"github.com/manasseh-fikadu/bield/internal/pricing"
 	"github.com/manasseh-fikadu/bield/internal/release"
 	"github.com/manasseh-fikadu/bield/internal/settings"
@@ -74,6 +75,11 @@ type FeedOptions struct {
 	Systemd func() systemd.Reading
 	// SystemdChanged receives a value when Systemd's answer changes.
 	SystemdChanged <-chan struct{}
+	// LAN returns what Bield read of the devices on the local network. It's
+	// nil if Bield doesn't read them.
+	LAN func() lan.Reading
+	// LANChanged receives a value when LAN's answer changes.
+	LANChanged <-chan struct{}
 	// SSH says how Bield logs in to each machine, by access ID. It's nil
 	// if Bield doesn't.
 	SSH func() map[string]ssh.Access
@@ -221,6 +227,7 @@ func (f *Feed) Run(ctx context.Context) {
 		case <-checksChanged:
 		case <-f.opts.DockerChanged:
 		case <-f.opts.SystemdChanged:
+		case <-f.opts.LANChanged:
 		case <-f.opts.SSHChanged:
 		case <-f.poked:
 		case <-heartbeat.C:
@@ -261,7 +268,7 @@ func (f *Feed) measuresHub() bool { return f.opts.Host != nil }
 func (f *Feed) drain() {
 	for _, ch := range []<-chan struct{}{
 		f.opts.TailnetChanged, f.opts.HostChanged, f.agentsChanged(), f.checksChanged(),
-		f.opts.DockerChanged, f.opts.SystemdChanged, f.opts.SSHChanged, f.poked,
+		f.opts.DockerChanged, f.opts.SystemdChanged, f.opts.LANChanged, f.opts.SSHChanged, f.poked,
 	} {
 		select {
 		case <-ch:
@@ -359,6 +366,10 @@ func (f *Feed) build(ctx context.Context) *published {
 	}
 	if f.opts.SSH != nil {
 		src.ssh = f.opts.SSH()
+	}
+	if f.opts.LAN != nil {
+		r := f.opts.LAN()
+		src.lan = &r
 	}
 
 	snap, machines := newSnapshot(src, now)

@@ -16,7 +16,8 @@
       "keyExpiryDays": 14,
       "checkFailures": 2
     },
-    "demo": false
+    "demo": false,
+    "lan": false
   },
   "me": {
     "signedIn": true,

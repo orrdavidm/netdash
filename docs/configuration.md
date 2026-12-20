@@ -31,6 +31,9 @@ A flag wins over its environment variable, and the variable wins over the defaul
 | `--guacd` | `BIELD_GUACD` | | The address of guacd, Apache Guacamole's RDP proxy, on Bield's machine, such as `127.0.0.1:4822`, to open the desktops of [Windows machines](desktop.md#windows) through. Without it, Windows desktops say Bield needs it. |
 | `--installed` | `BIELD_INSTALLED` | empty | How Bield was installed, which decides how it offers a newer release. The install script sets `script`, which shows an **Install** button that asks its `bield-upgrade` service (see [Upgrading from Bield](upgrading.md#from-bield)), and the Docker image sets `docker`. Empty shows how to upgrade by hand. |
 | `--releases-url` | `BIELD_RELEASES_URL` | GitHub's | The page of Bield's releases, whose `/latest` Bield asks for the latest release, as the install script does. For a mirror. |
+| `--firewalla-domain` | `BIELD_FIREWALLA_DOMAIN` | | The domain of your Firewalla MSP portal, such as `yourname.firewalla.net`, to list the devices on the [local network](lan.md). It needs a token too. |
+| `--firewalla-token-file` | `BIELD_FIREWALLA_TOKEN_FILE` | | A file that holds the MSP API's personal access token. Or set `BIELD_FIREWALLA_TOKEN` itself, which has no flag, so it never shows in the list of processes. |
+| `--wake-addr` | `BIELD_WAKE_ADDR` | `255.255.255.255:9` | The broadcast address and port that [Wake-on-LAN](lan.md#wake-on-lan) packets go to, such as `192.168.1.255:9`. |
 | `--admins` | `BIELD_ADMINS` | none | Logins to make Bield's first admins, separated by commas, along with the owner of Bield's node. Bield reads it only while it has no admins. See [Admins and viewers](tailscale.md#admins-and-viewers). |
 | `--demo` | `BIELD_DEMO` | off | Run against a made-up tailnet. Takes `true` or `false`. See [Demo mode](demo.md). |
 | `--demo-listen` | `BIELD_DEMO_LISTEN` | `127.0.0.1:4700` | Where the demo is served. |

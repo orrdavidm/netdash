@@ -12,7 +12,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.local
-    image: bield-lan:local
+    image: netdash:local
     restart: unless-stopped
     # The host's network, so Wake-on-LAN packets reach the local network.
     # Bield still only serves its app on the tailnet, and its login page on

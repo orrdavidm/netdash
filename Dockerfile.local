@@ -20,7 +20,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/build ./web/build
-ARG VERSION=lan-fork
+ARG VERSION=netdash
 RUN CGO_ENABLED=0 go build -tags ui -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bield ./cmd/bield
 
 FROM gcr.io/distroless/static-debian13:nonroot

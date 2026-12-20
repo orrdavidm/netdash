@@ -1,10 +1,12 @@
 <!-- Who's signed in, at the foot of the sidebar, as a row that opens a menu with their details. -->
 <script lang="ts">
 	import Bug from '@lucide/svelte/icons/bug';
+	import Code from '@lucide/svelte/icons/code';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import { page } from '$app/state';
 	import { isAdmin, roleLabel } from '#lib/access.js';
 	import { live } from '#lib/live.svelte.js';
+	import { sourceURL } from '#lib/source.js';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuItem from '#lib/ui/MenuItem.svelte';
@@ -63,10 +65,14 @@
 		<!-- An API URL, not an app route, so the browser loads it, not SvelteKit's router. -->
 		<MenuItem href="/api/debug/tailnet" reload icon={Bug}>Tailnet debug info</MenuItem>
 	{/if}
+	<MenuSeparator />
+	<!-- The AGPL asks that everyone who uses a modified version over a network can get its source. -->
+	<MenuItem href={sourceURL} reload icon={Code}>Source code (AGPL-3.0)</MenuItem>
 	{#if live.snapshot}
-		<MenuSeparator />
 		<MenuLabel>
-			<span class="font-mono text-[11px] text-fg-faint">Bield {live.snapshot.hub.version}</span>
+			<span class="font-mono text-[11px] text-fg-faint">
+				netdash {live.snapshot.hub.version}, a modified Bield
+			</span>
 		</MenuLabel>
 	{/if}
 </Menu>

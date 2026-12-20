@@ -1,3 +1,7 @@
+# netdash
+
+> **netdash is a modified version of [Bield](https://github.com/manasseh-fikadu/bield)**, licensed under the [GNU AGPL v3](LICENSE) like the original. It adds the devices on your local network, read from a Firewalla box, with offline alerts and Wake-on-LAN: see [The local network](docs/lan.md). [NOTICE.md](NOTICE.md) lists every change. It isn't made or supported by the Bield project, and the rest of this README is Bield's own.
+
 # Bield
 
 Bield is a self-hosted control plane for the machines on your tailnet. It's one binary. Run it on a server, and it joins your [Tailscale](https://tailscale.com) tailnet (or a [Headscale](https://github.com/juanfont/headscale) one) and shows every machine in one place: how healthy it is, what's wrong with it, what runs on it. From the same page, you can open a terminal on it, browse its files and restart its containers. There's no password and no account to make, because your tailnet is the login.

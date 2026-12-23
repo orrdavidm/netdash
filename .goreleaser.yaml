@@ -15,7 +15,10 @@ builds:
   - id: bield
     main: ./cmd/bield
     binary: bield
-    tags: [ui]
+    # ui embeds the web app. ts_omit_debugeventbus leaves out a debug page of
+    # Tailscale's that Bield never serves, and html/template with it, which
+    # makes the binary 7 MB bigger.
+    tags: [ui, ts_omit_debugeventbus]
     flags: [-trimpath]
     # The same stamp the Makefile makes, such as v0.1.0.
     ldflags: ["-s -w -X main.version=v{{ .Version }}"]
@@ -36,6 +39,10 @@ archives:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
+
+# The release workflow attests the images listed in it.
+docker_digest:
+  name_template: digests.txt
 
 dockers_v2:
   - images: [ghcr.io/manasseh-fikadu/bield]
@@ -83,37 +90,38 @@ changelog:
 release:
   # A tag like v0.1.0-rc.1 is a pre-release.
   prerelease: auto
-  # Written by hand for v0.4.0, and above the generated changelog. Rewrite the
-  # lists for the next release, since they say what was run for this one.
+  # Above the generated changelog. A release candidate gets the short text. The
+  # rest is written by hand for each release, since it says what was run for it.
   header: |
-    Bield is a self-hosted control plane for the machines on your tailnet. It's one binary, or one container, that joins your Tailscale or Headscale tailnet and shows every machine in one place: its health and history, its alerts and its containers. Admins can open a terminal, browse files and restart containers from the same page. There are no passwords, because your tailnet is the login. The [README](https://github.com/manasseh-fikadu/bield#readme) says what it does.
+    {{ if .Prerelease }}This is a release candidate for Bield {{ .Major }}.{{ .Minor }}.{{ .Patch }}, for trying it before it's released. **Unreleased** in the [changelog](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/CHANGELOG.md) says what's new. Bield doesn't offer it as an update, and [Trying a release candidate](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/upgrading.md#trying-a-release-candidate) says how to install it and go back.
 
-    This release adds Threads ([#175](https://github.com/manasseh-fikadu/bield/issues/175)): the live sessions of Claude Code, Codex, OpenCode and Pi on your machines, and which of them wait on you. It needs agent 1.6.0 with **Watch** on, on Linux or macOS; Windows machines have no threads. Threads hasn't been tried on macOS or with macOS's bash 3.2, nor with real Codex, OpenCode or Pi sessions: the agent has only read made-up test files (`agent/testdata/threads`). So please [say how it goes](https://github.com/manasseh-fikadu/bield/issues/new/choose). See [Threads](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/threads.md).
+    If something doesn't work, [open an issue](https://github.com/manasseh-fikadu/bield/issues/new/choose).
+    {{- else }}
+    Bield is a self-hosted control plane for the machines on your tailnet. It's one binary, or one container, that joins your Tailscale or Headscale tailnet and shows every machine in one place: its health and history, its alerts and its containers. Admins can open a terminal, browse files and restart containers from the same page. Your tailnet is the login, or you can use OpenID Connect. The [README](https://github.com/manasseh-fikadu/bield#readme) says what it does.
 
-    - **The Threads page** lists the threads of every watched machine, waiting on you first, each working, waiting or idle, with search and filters. `GET /api/threads` returns the same. Only admins see titles and project folders. Titles come from the sessions, and no other prompt or reply text leaves the machine.
-    - **A Thread waiting on you alert**, on by default, fires when a question has gone unanswered for 2 minutes, or a thread says it's working but has been quiet for 10, which is how a permission prompt shows.
-    - **Stop and Open**, for admins. Stop sends SIGTERM over SSH, after checking the process is still the thread's tool, and offers a forced stop with SIGKILL if it keeps running. Open takes a thread that runs in tmux to its pane in the browser terminal.
-    - **`bield threads`** and **`bield threads stop`**, and the `threads` and `threads_stop` MCP tools. `threads_stop` is only there with `bield mcp --allow-changes`.
-    - **Agent 1.6.0** for macOS and Linux reads the threads only while **Watch** is on for the machine. With it off, the agent sends what 1.5.1 did.
+    This release makes Bield and its agent lighter, and fixes a `database is locked` error that could stop Bield at startup.
 
-    Bield's database is unchanged, as threads are kept in memory only. The macOS and Linux agent goes from 1.5.1 to 1.6.0. The Windows agent only changes its version number to 1.6.0, to stay in step, so Windows machines show **Update agent**; updating changes nothing else there.
+    - **The agent on Linux** no longer uses more CPU the longer it runs. With AI usage and threads on, it went from 1.7% to 4.7% of a core in four days, and now stays at 1.7%. This is in agent 1.7.1, so update your agents.
+    - **Pages load faster**, since Bield now sends its web app and longer API answers compressed. A first visit to the home page downloads 240 KB instead of 616, and starts to show in 1.9 seconds instead of 3.3 on a slow connection (2 Mbit).
+    - **A smaller binary**, 40 MB on Linux instead of 54.
+    - **Less CPU with nobody watching**: 2.1% of a core instead of 3.8 with 200 devices, because Bield prepares live updates only while someone has the dashboard open. A check's history over 7 days also opens in half the time.
+    - **No more `database is locked`** when Bield starts after a reboot, or while it deletes old history once an hour.
+    - **`bield inference`** lists the model runners and models on every machine, and the MCP server has it as a tool. Thanks to @Epic-Drytu. See [The command line](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/cli.md).
+    - **System folders that are links**, such as `/bin`, can no longer be deleted or replaced in the file manager. Thanks to @lschiaffino and @jeevanparajuli856.
+
+    Bield adds four indexes to its database when it starts and rebuilds one, which needs no action from you. The agents go from 1.7.0 to 1.7.1 on every system, so your machines show **Update agent**.
 
     Bield can open a shell, and stop what runs, on every machine you give it SSH access to. Read the [security model](https://github.com/manasseh-fikadu/bield/blob/main/SECURITY.md) before you put it on a tailnet you care about.
 
     ### What has been run
 
-    - The 1.6.0 agent's thread tests on the made-up files, with a fake `ps`, `tmux` and `/proc`, under bash 5.3 in CI, and outside CI under a bash 3.2.57 built on Linux, with mawk and busybox awk.
-    - Go tests with `-race` in CI, against a fake tailnet and fake SSH: the hub keeping and dropping threads, `GET /api/threads` for admins, viewers and viewer tokens, the waiting alert with each of its cases, Stop and Open, and `bield threads` and the MCP tools.
-    - Stop's process check against real processes on Linux, and Open's pane selection with a real tmux on its own socket.
-    - The web unit tests, `svelte-check`, lint, and the CI checks, which include the demo smoke test in Chromium on desktop and phone (the Threads page, its search and filters, the Stop dialog, Open, and a viewer seeing no titles, Stop or Open) and a release build that starts the image.
+    - The numbers above, on a Linux server with 4 cores: the hub in demo mode with 200 made-up devices, the pages in Chromium, and the agent on that server with four days of running simulated.
+    - The new indexes for deleting old history, on a copy of a real 177 MB database.
+    - code-server's certificate on Windows, which now has a post-quantum key, with Node.js 24 and on Windows Server 2022 and 2025 in CI.
+    - Go tests with `-race`, the web unit tests, `svelte-check`, lint, and the CI checks, which include the demo smoke test in Chromium on desktop and phone and a release build that starts the image.
 
-    ### What has not been run
-
-    - Any Mac: the agent's thread reader, its bash 3.2, and Stop's check through `ps`.
-    - Real sessions of Codex, OpenCode or Pi, and a live Claude Code session. The made-up files follow Claude Code's real files and the other tools' source code.
-    - Tools started through Node or Bun, and a real permission prompt raising the alert. The guide lists the rest under [What hasn't been tried](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/threads.md#what-hasnt-been-tried).
-
-    The Windows agent doesn't read AI usage or threads yet, and OIDC sign-in isn't in this version. If something doesn't work, [open an issue](https://github.com/manasseh-fikadu/bield/issues/new/choose).
+    If something doesn't work, [open an issue](https://github.com/manasseh-fikadu/bield/issues/new/choose).
+    {{- end }}
   footer: |
     ## Install
 
@@ -125,4 +133,4 @@ release:
     docker pull ghcr.io/manasseh-fikadu/bield:{{ .Version }}
     ```
 
-    Verify a download with `sha256sum --check --ignore-missing checksums.txt`. To upgrade or roll back, see [Upgrading](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/upgrading.md).
+    Verify a download with `sha256sum --check --ignore-missing checksums.txt`. To check that it was built from this repository, see [Checking where a release came from](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/install.md#checking-where-a-release-came-from). To upgrade or roll back, see [Upgrading](https://github.com/manasseh-fikadu/bield/blob/v{{ .Version }}/docs/upgrading.md).

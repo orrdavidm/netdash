@@ -2,7 +2,9 @@
 
 `bield` isn't only the server. The same file looks at a running Bield and changes things in it from a terminal: `bield devices`, `bield alerts ack 5`, `bield docker restart nas jellyfin --yes`. It's for people, and for scripts and AI agents such as Claude Code and Codex, which already run shell commands and so get Bield without a new protocol.
 
-It has the roles the web app has. There is nothing to log in to: Bield asks Tailscale who is on the other end of the connection, so a command run on your laptop is you, with your role. A viewer can read, an admin can change things, and a command that needs more than you have says so and exits with code 4. A machine no person is logged in to, such as a tagged server or a CI runner, uses an [API token](#api-tokens) instead.
+In [OIDC-only mode](configuration.md#openid-connect), an administrator can create an [API token](#api-tokens) in Settings for the CLI or MCP. The token keeps its selected role until expiry or revocation, even after sign-out or a change in the creator's access. Any administrator can revoke it in Settings.
+
+By default, it has the roles the web app has. There is nothing to log in to: Bield asks Tailscale who is on the other end of the connection, so a command run on your laptop is you, with your role. A viewer can read, an admin can change things, and a command that needs more than you have says so and exits with code 4. A machine no person is logged in to, such as a tagged server or a CI runner, uses an [API token](#api-tokens) instead.
 
 ## Setting it up
 
@@ -64,6 +66,7 @@ For shell completion, `bield completion bash` prints a script for bash (`source 
 | `bield ai watch`, `ai unwatch` | Turn on watching the [AI tools](coding.md) on every machine that has an agent, or turn it off on every machine. `unwatch` needs `--yes`, since which machines were watched is lost | admin |
 | `bield threads` | The live threads of the [AI tools](coding.md) on every machine: device, ID, tool, state, last activity and, for admins, title. `--state`, `--tool` and `--device` pick some | viewer |
 | `bield threads stop <thread>` | Stop a thread, by its ID or its first 8 or more characters, with SIGTERM over SSH, as Stop on the Threads page does. One still running gets SIGKILL from the next stop in the 10 minutes after, and SIGTERM again after that. An ID that fits several threads is refused, with the list | admin |
+| `bield inference` | The model runners and models on every machine, one row per model: device, runner, status, how Bield serves it, model and state. `--device` picks one machine | viewer |
 | `bield enroll` | Make an install command for the [agent](agent.md) | admin |
 | `bield settings`, `settings set <name=value>...` | Show or change [the settings](settings.md) | admin |
 | `bield upgrade` | Install the newer release of Bield that's out, on a machine [install.sh](upgrading.md#from-bield) set up. Bield restarts, so it needs `--yes` | admin |
@@ -111,7 +114,7 @@ bield connect https://bield.example.ts.net --with-token < token.txt
 
 What a token can do:
 
-- **Its role, and never more than its maker's.** A viewer token reads, an admin token changes things. If the admin who made it becomes a viewer, their admin tokens act as viewers, and if they lose their role, their tokens do nothing, even when anyone on the tailnet can view Bield. Viewer is the default.
+- **Token roles.** A viewer token reads. An admin token can make changes. Viewer is the default. OIDC-issued tokens keep the selected role until expiry or revocation. Tailscale-issued tokens follow their maker's explicit role. Demoting the maker limits their tokens to viewer access, and removing their role disables those tokens.
 - **Not everything an admin can.** Tokens can't open terminals, make or revoke tokens, change who has a role or who can view Bield, or change the Public URL. Those need a person, so a token can't make more of itself. An admin token can still write files and restart containers on every machine Bield reaches, which is as good as a shell there, so give one out like an admin's laptop, and prefer a viewer token.
 - **It runs out.** Each token works for 1 to 365 days, 30 by default. An expired one is refused with a message that says when it expired. `bield tokens revoke <name>` stops it at once, and a stream it opened, such as `alerts --follow`, ends within a minute. A revoked token stays in `bield tokens`, with who revoked it and when, and its name is never used again, so a name in the activity log always means one token.
 - **It works from any machine that can reach Bield.** That's the tailnet, plus whatever reaches a proxy you put in front of Bield with a Public URL. A token isn't tied to one machine. `bield tokens` shows when each was last used (to the minute) and from which device.

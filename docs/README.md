@@ -20,6 +20,7 @@ Start with the [README](../README.md) for what Bield is and a two-minute quickst
 | [The agent](agent.md) | Per-machine metrics: what it sends, how to install, update, revoke and remove it |
 | [AI usage](coding.md) | Tokens, estimated cost and limits of Claude Code, Codex, OpenCode, Pi and other AI tools, per machine |
 | [Threads](threads.md) | The live sessions of those tools, which ones wait on you, opening and stopping them |
+| [Local inference](inference.md) | The model runners on your machines, such as Ollama and vLLM, and using their models through Bield's OpenAI-compatible `/v1` |
 | [SSH access, terminals and files](ssh.md) | Setting up Bield's key or Tailscale SSH, the terminal, the file manager |
 | [VS Code in the browser](vscode.md) | code-server on a machine, opened from Bield: installing, opening, ports, extensions, who can use it |
 | [Desktops in the browser](desktop.md) | A Linux machine's X11 screen through x11vnc over SSH: installing it, turning it on, limits, what listens where |
@@ -38,6 +39,6 @@ Start with the [README](../README.md) for what Bield is and a two-minute quickst
 | [Upgrading, backups and rolling back](upgrading.md) | Upgrading, `bield backup`, restoring, going back a version |
 | [Uninstalling](uninstalling.md) | Removing Bield, its node, its key and the agents |
 | [FAQ](faq.md) | Common questions and what to check when something doesn't work |
-| [Benchmarks](benchmark.md) | What Bield costs with 200 devices and 90 days of history |
+| [Benchmarks](benchmark.md) | What Bield costs with 200 devices and 90 days of history, and how to track it with `make perf` |
 
 What changed in each release is in the [changelog](../CHANGELOG.md). The threat model and how to report a vulnerability are in [SECURITY.md](../SECURITY.md). To work on Bield, see [CONTRIBUTING.md](../CONTRIBUTING.md).

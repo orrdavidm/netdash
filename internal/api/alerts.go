@@ -230,7 +230,7 @@ func (h *handler) listEvents(w http.ResponseWriter, r *http.Request) {
 	for _, e := range events[:min(len(events), limit)] {
 		out.Events = append(out.Events, Event{
 			ID: e.ID, At: e.At, Level: EventLevel(e.Level), Kind: EventKind(e.Kind),
-			Message: e.Message, DeviceID: e.DeviceID, Actor: e.Actor, Via: e.Via, Token: e.Token,
+			Message: e.Message, DeviceID: e.DeviceID, Actor: e.Actor, ActorName: e.ActorName, Via: e.Via, Token: e.Token,
 		})
 	}
 	h.writeJSON(w, r, http.StatusOK, out)
@@ -269,11 +269,9 @@ func (h *handler) addEvent(ctx context.Context, e store.Event) {
 // deviceName returns the name the app shows for the device with an ID, or
 // the ID if it's not on the tailnet.
 func (h *handler) deviceName(r *http.Request, id string) string {
-	if p := h.opts.Feed.latest(r.Context()); p != nil {
-		for _, d := range p.snap.Devices {
-			if d.ID == id {
-				return d.Name
-			}
+	for _, d := range h.opts.Feed.latest(r.Context()).snap.Devices {
+		if d.ID == id {
+			return d.Name
 		}
 	}
 	return id

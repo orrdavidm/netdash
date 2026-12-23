@@ -263,8 +263,20 @@ func (s *Store) Requests(deviceID string, port int, model string, now time.Time)
 }
 
 // Changes returns a number that changes whenever what the Store holds does,
-// including when a device was last seen.
+// except when a device was last seen, which SeenAt says. It does change when
+// a device that went quiet is back.
 func (s *Store) Changes() uint64 { return s.changes.Load() }
+
+// SeenAt returns when the latest heartbeat or report of a device came, or the
+// zero time for one the Store has nothing of.
+func (s *Store) SeenAt(deviceID string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.devices[deviceID]; d != nil {
+		return d.seenAt
+	}
+	return time.Time{}
+}
 
 // Beat takes the inference field of a heartbeat that came at now, and reports
 // whether the hub needs a full report, because it has none or the hash
@@ -280,11 +292,12 @@ func (s *Store) Beat(deviceID string, raw json.RawMessage, now time.Time) (needR
 	if d == nil || dropped(d, now) {
 		// A device back after DropAfter starts again, and is asked for a
 		// new report.
-		d = &device{}
-		s.devices[deviceID] = d
+		d = s.restart(deviceID, d)
+	}
+	if stale(d, now) {
+		s.changes.Add(1)
 	}
 	d.seenAt = now
-	s.changes.Add(1)
 	return d.hash == "" || d.hash != b.Hash
 }
 
@@ -304,13 +317,36 @@ func (s *Store) Report(deviceID string, body []byte, now time.Time) error {
 	defer s.mu.Unlock()
 	d := s.devices[deviceID]
 	if d == nil || dropped(d, now) {
-		d = &device{}
-		s.devices[deviceID] = d
+		d = s.restart(deviceID, d)
 	}
 	d.update(runners, now)
+	s.pruneCounts(deviceID, runners)
 	d.hash, d.leftOut, d.seenAt = hex.EncodeToString(sum[:]), rep.LeftOut, now
 	s.changes.Add(1)
 	return nil
+}
+
+// restart starts a device's runners again, with s.mu held, dropping its
+// counts too if old, what it had, is there.
+func (s *Store) restart(deviceID string, old *device) *device {
+	if old != nil {
+		s.forget(deviceID)
+	}
+	d := &device{}
+	s.devices[deviceID] = d
+	return d
+}
+
+// pruneCounts drops a device's counts of the models that aren't among its
+// runners now, with s.mu held, so a model that left keeps no tally.
+func (s *Store) pruneCounts(deviceID string, runners []Runner) {
+	for k := range s.counts {
+		if k.device == deviceID && !slices.ContainsFunc(runners, func(r Runner) bool {
+			return r.Port == k.port && slices.ContainsFunc(r.Models, func(m Model) bool { return m.ID == k.model })
+		}) {
+			delete(s.counts, k)
+		}
+	}
 }
 
 // update replaces the device's runners with a new report's, and works out
@@ -411,13 +447,18 @@ func (s *Store) Device(deviceID string, now time.Time) (View, bool) {
 	d.pruneGone(now)
 	v := View{
 		Runners: slices.Clone(d.runners), LeftOut: d.leftOut,
-		SeenAt: d.seenAt, Stale: now.Sub(d.seenAt) > agents.StaleAfter,
+		SeenAt: d.seenAt, Stale: stale(d, now),
 	}
 	for _, g := range d.gone {
 		v.Gone = append(v.Gone, g)
 	}
 	slices.SortFunc(v.Gone, func(a, b Gone) int { return a.Port - b.Port })
 	return v, true
+}
+
+// stale reports whether a device's agent went quiet.
+func stale(d *device, now time.Time) bool {
+	return now.Sub(d.seenAt) > agents.StaleAfter
 }
 
 // dropped reports whether a device's agent has been stale for DropAfter.

@@ -2,13 +2,16 @@
 package api
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -38,6 +41,11 @@ const maxBody = 1 << 20
 
 // Options configures the handler returned by New.
 type Options struct {
+	// AuthMode defaults to tailscale. Both and oidc require OIDC and OIDCPublicURL.
+	AuthMode           string
+	OIDC               OIDCProvider
+	OIDCPublicURL      string
+	OIDCTrustedProxies []netip.Addr
 	// Version is reported by GET /api/health.
 	Version string
 	// UI holds the built web app. If it's nil, UI routes explain how to build it.
@@ -70,6 +78,10 @@ type Options struct {
 	Alerts *alerts.Engine
 	// SSH logs in to the tailnet's machines, for terminals. Required.
 	SSH *ssh.Manager
+	// Dial connects to an address on the tailnet, for /v1's requests to
+	// runners that Bield reaches at their machine's tailnet address. Without
+	// it, Bield can't reach those.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Docker finds the Docker of each machine. Required.
 	Docker *docker.Fleet
 	// Settings holds what admins changed in the settings. Required.
@@ -121,10 +133,8 @@ type Options struct {
 	Logger *slog.Logger
 }
 
-// New returns the hub's HTTP handler, which serves only the tailnet: every
-// request is checked and identified with Tailscale (see guard), and every
-// route says who can use it (see routes). It panics if opts lacks a required
-// field.
+// New returns the hub's HTTP handler. The guard checks each request before
+// applying the route's access rules. It panics if opts lacks a required field.
 func New(opts Options) http.Handler {
 	h := newHandler(opts)
 	rt := newRouter(h)
@@ -139,6 +149,15 @@ func New(opts Options) http.Handler {
 }
 
 func newHandler(opts Options) *handler {
+	switch opts.AuthMode {
+	case "", "tailscale":
+	case "oidc", "both":
+		if opts.OIDC == nil || opts.OIDCPublicURL == "" {
+			panic("api.New: OIDC settings are required")
+		}
+	default:
+		panic("api.New: unknown AuthMode")
+	}
 	if opts.WhoIs == nil || opts.Snapshot == nil || opts.Feed == nil || opts.Store == nil || opts.Agents == nil ||
 		opts.Usage == nil || opts.Checks == nil || opts.Alerts == nil || opts.SSH == nil || opts.Docker == nil ||
 		opts.Settings == nil || opts.Notify == nil {
@@ -154,7 +173,8 @@ func newHandler(opts Options) *handler {
 	if opts.Inference == nil {
 		opts.Inference = inference.NewStore()
 	}
-	h := &handler{opts: opts, log: opts.Logger, limits: newLimits()}
+	h := &handler{opts: opts, log: opts.Logger, limits: newLimits(), forwardIdle: forwardIdle, forwardRead: forwardRead}
+	h.runners = h.newRunnerTransport()
 	h.editorSessions.log = h.logEditorSession
 	if h.log == nil {
 		h.log = slog.New(slog.DiscardHandler)
@@ -173,6 +193,9 @@ func newHandler(opts Options) *handler {
 // anyone, viewers or admins. A route that reads says which. A route that
 // changes something is always for admins.
 func (h *handler) routes(rt *router) {
+	if h.oidcEnabled() {
+		h.authRoutes(rt.mux)
+	}
 	rt.read("GET /api/health", anyone, h.health)
 	rt.read("GET /api/me", anyone, h.me)
 	rt.home("POST /api/session", h.signIn)
@@ -351,7 +374,10 @@ func (h *handler) routes(rt *router) {
 	// using a model changes nothing in the fleet.
 	rt.read("GET /v1/models", viewers, h.listModels)
 	rt.read("GET /v1/models/{model...}", viewers, h.getModel)
-	rt.anyMethod("/v1/", viewers, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	for _, path := range forwardPaths {
+		rt.openAI(http.MethodPost+" "+path, http.HandlerFunc(h.forward))
+	}
+	rt.openAI("/v1/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		openAIError(w, http.StatusNotFound, "", "Bield's /v1 has no "+r.Method+" "+r.URL.Path)
 	}))
 
@@ -363,7 +389,7 @@ func (h *handler) routes(rt *router) {
 		rt.anyMethod("/", admins, devUIProxy(h.opts.DevUI, h.log))
 	} else {
 		// The app itself holds nothing secret. It asks /api/me what to show.
-		rt.anyMethod("/", anyone, uiHandler(h.opts.UI))
+		rt.anyMethod("/", anyone, uiHandler(h.opts.UI, h.frameOrigins))
 	}
 }
 
@@ -394,6 +420,11 @@ type handler struct {
 	terms sentTerms
 	// models are where /v1 sends each model's requests.
 	models models
+	// runners sends /v1's requests to runners. forwardIdle is how long a
+	// runner may send nothing before Bield gives up on one, and forwardRead
+	// how long a caller gets to send its body.
+	runners                  *http.Transport
+	forwardIdle, forwardRead time.Duration
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
@@ -418,18 +449,26 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	mode, method := "", ""
+	if h.oidcFor(r) {
+		mode, method = h.opts.AuthMode, "tailscale"
+		if c.session != nil {
+			h.writeJSON(w, r, http.StatusOK, Me{AuthMode: mode, AuthMethod: "oidc", SignedIn: true, Login: c.login(), Name: c.session.id.Name, Role: c.role()})
+			return
+		}
+	}
 	if c.who == nil {
-		h.writeJSON(w, r, http.StatusOK, Me{Reason: c.reason})
+		h.writeJSON(w, r, http.StatusOK, Me{Reason: c.reason, AuthMode: mode, AuthMethod: method})
 		return
 	}
 	h.writeJSON(w, r, http.StatusOK, Me{
-		SignedIn: true,
-		Login:    c.who.LoginName,
-		Name:     c.who.DisplayName,
-		Device:   c.who.NodeName,
-		Role:     c.role(),
-		Reason:   c.reason,
-		Session:  c.session != 0,
+		AuthMode: mode, AuthMethod: method, SignedIn: true,
+		Login:   c.who.LoginName,
+		Name:    c.who.DisplayName,
+		Device:  c.who.NodeName,
+		Role:    c.role(),
+		Reason:  c.reason,
+		Session: c.homeSession != 0,
 	})
 }
 
@@ -451,10 +490,36 @@ func (h *handler) writeJSON(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	body = append(body, '\n')
+	w.Header().Add("Vary", "Accept-Encoding")
+	if len(body) >= gzipFrom && acceptsGzip(r) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(status)
+		zw := gzipWriters.Get().(*gzip.Writer) //nolint:errcheck // It only holds these.
+		zw.Reset(w)
+		_, _ = zw.Write(body)
+		_ = zw.Close()
+		gzipWriters.Put(zw)
+		return
+	}
 	w.WriteHeader(status)
 	// A failed write means the client went away, and there's no one left to tell.
-	_, _ = w.Write(append(body, '\n'))
+	_, _ = w.Write(body)
 }
+
+// gzipFrom is the size in bytes from which JSON is compressed. Less fits in a
+// packet or two either way.
+const gzipFrom = 2048
+
+// gzipWriters are reused, since each takes hundreds of kilobytes. The fastest
+// level makes JSON about a fifth of its size already.
+var gzipWriters = sync.Pool{New: func() any {
+	zw, err := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	if err != nil {
+		panic(err) // The level is a valid one.
+	}
+	return zw
+}}
 
 // readJSON decodes r's JSON body into v. If it can't, it answers with an
 // error and returns false.

@@ -14,15 +14,19 @@
 		now: number;
 		/** The line to it is lit, since it's being pointed at. */
 		lit: boolean;
+		/** The map is in another site's frame, so the device opens in a new tab. */
+		embedded?: boolean;
 		/** Called when pointing at it starts and stops. */
 		onlit: (lit: boolean) => void;
 	}
 
-	let { device: d, now, lit, onlit }: Props = $props();
+	let { device: d, now, lit, embedded = false, onlit }: Props = $props();
 </script>
 
 <a
 	href="{resolve('/devices/lan')}#{d.id}"
+	target={embedded ? '_blank' : undefined}
+	rel={embedded ? 'noopener' : undefined}
 	class={[
 		'flex h-full flex-col justify-center gap-0.5 rounded-lg border px-3.5 transition-colors duration-[220ms] focus-visible:rounded-lg',
 		lit

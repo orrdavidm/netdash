@@ -6,9 +6,10 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { page } from '$app/state';
 	import { isAdmin, roleLabel } from '#lib/access.js';
-	import { signOut } from '#lib/api/client.js';
+	import { changeSession, signOut } from '#lib/api/client.js';
 	import { live } from '#lib/live.svelte.js';
 	import { sourceURL } from '#lib/source.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuItem from '#lib/ui/MenuItem.svelte';
@@ -82,6 +83,16 @@
 	<MenuItem href={sourceURL} reload icon={Code}>Source code (AGPL-3.0)</MenuItem>
 	{#if me?.session}
 		<MenuItem icon={LogOut} onSelect={leave}>Sign out</MenuItem>
+	{:else if me?.auth_mode === 'oidc' || me?.auth_mode === 'both'}
+		<MenuItem
+			icon={LogOut}
+			onSelect={() =>
+				void changeSession('oidc/logout').catch(() =>
+					toast('Couldn’t sign out. Try again.', 'error')
+				)}
+		>
+			Sign out
+		</MenuItem>
 	{/if}
 	{#if live.snapshot}
 		<MenuLabel>

@@ -19,7 +19,7 @@ const sessionCookie = "__Host-bield-session"
 type homeKey struct{}
 
 // OnHomeNetwork returns app, a handler from New, as the home network gets it.
-// Tailscale can't name anyone there, so a caller is who they signed in as with
+// Neither Tailscale nor OIDC names anyone there, so a caller is who they signed in as with
 // a password, or else anonymous. The mark is on the request's context, which
 // nothing a client sends can change. The listener must serve HTTPS.
 func OnHomeNetwork(app http.Handler) http.Handler {
@@ -61,7 +61,7 @@ func (h *handler) identifySession(r *http.Request) caller {
 		}
 		return caller{level: anyone, reason: ReasonRoleLookupFailed}
 	}
-	c := caller{who: &tailnet.Identity{LoginName: sess.Login, DisplayName: sess.Login}, session: sess.ID}
+	c := caller{who: &tailnet.Identity{LoginName: sess.Login, DisplayName: sess.Login}, homeSession: sess.ID}
 	if c.level, err = h.sessionLevel(r.Context(), sess); err != nil {
 		c.level, c.reason = anyone, ReasonRoleLookupFailed
 	}
@@ -120,7 +120,7 @@ func (h *handler) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The session this browser had, if any, is no use to it now.
-	if old := callerOf(r).session; old != 0 {
+	if old := callerOf(r).homeSession; old != 0 {
 		if err := h.opts.Store.EndSession(r.Context(), old); err != nil {
 			h.log.Warn("end the session a new one replaces", "error", err)
 		}
@@ -135,7 +135,7 @@ func (h *handler) signIn(w http.ResponseWriter, r *http.Request) {
 
 // signOut answers DELETE /api/session: it ends the browser's session.
 func (h *handler) signOut(w http.ResponseWriter, r *http.Request) {
-	if id := callerOf(r).session; id != 0 {
+	if id := callerOf(r).homeSession; id != 0 {
 		if err := h.opts.Store.EndSession(r.Context(), id); err != nil {
 			h.fail(w, r, "end a session", err)
 			return

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -63,6 +64,9 @@ type route struct {
 	// people says only a person Tailscale names can use the route, and not a
 	// caller with an API token, whatever its role.
 	people bool
+	// openAI says the route is part of Bield's OpenAI-compatible /v1, which
+	// viewers can POST to as well as admins (see router.openAI).
+	openAI bool
 }
 
 // anyMethod reports whether the route's pattern matches every method, as
@@ -71,9 +75,9 @@ func (r route) anyMethod() bool { return !strings.Contains(r.pattern, " ") }
 
 // needs returns the level a caller needs for a request with method. A route
 // that matches every method needs an admin for anything but a GET, HEAD or
-// OPTIONS, so it can't let a viewer change things.
+// OPTIONS, so it can't let a viewer change things, unless it's one of /v1's.
 func (r route) needs(method string) level {
-	if r.anyMethod() && !safeMethod(method) {
+	if r.anyMethod() && !safeMethod(method) && !r.openAI {
 		return max(r.need, admins)
 	}
 	return r.need
@@ -175,6 +179,23 @@ func (rt *router) anyMethod(pattern string, need level, next http.Handler) {
 	rt.add(r, next)
 }
 
+// openAI registers a route of Bield's OpenAI-compatible /v1 that takes a
+// request body, such as "POST /v1/chat/completions", or the pattern "/v1/"
+// for the paths it doesn't have, for viewers and admins. Sending a model a
+// prompt changes nothing in the fleet, so viewers can, and guard lets an API
+// token POST to /v1 without CSRFHeader, which OpenAI's clients don't send.
+// Starting and stopping runners are /api routes, for admins.
+func (rt *router) openAI(pattern string, next http.Handler) {
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok {
+		path = pattern
+	}
+	if !strings.HasPrefix(path, "/v1/") || ok && method != http.MethodPost {
+		panic("api: OpenAI route " + pattern + " needs to be a POST under /v1/, or a path there without a method")
+	}
+	rt.add(route{pattern: pattern, need: viewers, openAI: true}, next)
+}
+
 func (rt *router) add(r route, next http.Handler) {
 	rt.routes = append(rt.routes, r)
 	if notice := demoNotice(r.pattern); notice != "" && rt.h.opts.Demo {
@@ -187,6 +208,9 @@ func (rt *router) add(r route, next http.Handler) {
 // needs for it.
 func (h *handler) allow(r route, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if h.oidcFor(req) && (r.need == agentSecret || r.need == enrollCode || strings.HasPrefix(r.pattern, "GET /api/agent/")) {
+			req = h.machineCaller(req)
+		}
 		if r.need == agentSecret || r.need == enrollCode {
 			// Before the secret or code is looked at, so guessing one is slow too.
 			limit := h.limits.agent
@@ -216,6 +240,25 @@ func (h *handler) allow(r route, next http.Handler) http.Handler {
 		}
 		c := callerOf(req)
 		need := r.needs(req.Method)
+		if h.oidcFor(req) && c.token == nil && (need >= viewers || r.pattern == "GET /api/me") {
+			var ok bool
+			c, ok = h.dashboardCaller(w, req, c.selfID)
+			if !ok {
+				return
+			}
+			ctx := context.WithValue(req.Context(), callerKey{}, c)
+			if c.session != nil {
+				var cancel context.CancelFunc
+				ctx = store.WithActorName(ctx, c.login(), c.actorName())
+				ctx, cancel = context.WithDeadline(ctx, c.session.id.Expires)
+				defer cancel()
+				if r.people && strings.Contains(r.pattern, " /api/access") {
+					h.deny(w, req, http.StatusForbidden, "Local role management requires Tailscale sign-in")
+					return
+				}
+			}
+			req = req.WithContext(ctx)
+		}
 		if r.people && c.token != nil {
 			h.deny(w, req, http.StatusForbidden, PeopleOnly)
 			return
@@ -329,7 +372,7 @@ func denial(c caller, need level, method string) string {
 	switch {
 	case c.reason == ReasonSignIn:
 		msg += ", so sign in first"
-	case c.who == nil:
+	case c.who == nil && c.session == nil:
 		msg += ", and Tailscale didn't say who you are"
 	}
 	return msg

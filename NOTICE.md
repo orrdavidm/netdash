@@ -3,7 +3,7 @@
 netdash is a modified version of **Bield**, a self-hosted control plane for the machines on a tailnet.
 
 - Original work: Bield, copyright © 2026 The Bield Authors, <https://github.com/manasseh-fikadu/bield>
-- Based on Bield's `main` branch at commit `ba1e53814d438f1aecf00ccce41428df97735e59` (2026-12-19)
+- Based on Bield 0.12.1 (commit `26229fa`, 2026-12-23), and first on commit `ba1e53814d438f1aecf00ccce41428df97735e59` (2026-12-19)
 - Modified by orrdavidm (David), starting 2026-12-20. Source: <https://github.com/orrdavidm/netdash>
 
 netdash is not made, endorsed or supported by the Bield project. Please report problems with netdash's changes to this repository, not to Bield.
@@ -18,9 +18,9 @@ Section 13 of the AGPL asks that everyone who uses a modified version over a net
 
 ## What netdash changes
 
-These changes were made on 2026-12-20 (see the git history for each one):
+These changes were made since 2026-12-20 (see the git history for each one):
 
-- **The home network.** A second listener for devices without Tailscale, with passwords (`internal/store/passwords.go`, `internal/api/session.go`) and an HTTPS certificate from Let's Encrypt (`internal/lancert`), described in `docs/home.md`.
+- **The home network.** A second listener for devices without Tailscale, with passwords (`internal/store/passwords.go`, `internal/api/session.go`), database migrations of its own (`internal/store/netdash`) and an HTTPS certificate from Let's Encrypt (`internal/lancert`), described in `docs/home.md`.
 - **Local network devices from Firewalla.** A new `internal/lan` package reads the devices that a Firewalla box sees from its MSP API, with GET requests only, set up with `BIELD_FIREWALLA_DOMAIN` and a token (`internal/config`, `cmd/bield/serve.go`).
 - **Merged device list.** The snapshot has the local network's devices, matched to tailnet devices by their direct LAN address or by name, and a tailnet device links to the LAN device it is (`internal/api/lan.go`, `snapshot.go`, `types.go`).
 - **Offline alerts** for devices that are only on the local network, off by default (`internal/api/rules.go`).

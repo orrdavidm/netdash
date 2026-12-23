@@ -268,6 +268,7 @@
 {#snippet lanNode()}
 	<a
 		href={resolve('/devices/lan')}
+		{...link}
 		class="flex h-full items-center gap-3 rounded-[10px] border border-line-strong bg-hover px-4 py-2.5 transition-colors duration-[220ms] hover:border-line-heavy focus-visible:rounded-[10px]"
 	>
 		<Network class="size-4 shrink-0 text-fg-muted" strokeWidth={1.6} />
@@ -288,6 +289,7 @@
 		device={d}
 		{now}
 		lit={lit === d.id}
+		{embedded}
 		onlit={(on) => (lit = on ? d.id : lit === d.id ? null : lit)}
 	/>
 {/snippet}

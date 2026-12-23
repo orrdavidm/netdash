@@ -20,6 +20,9 @@ var (
 	// ErrUnknownCode means Bield didn't make the code, or it expired a while
 	// ago.
 	ErrUnknownCode = errors.New("unknown enrollment code")
+	// ErrTailnetCode means the code is for the tailnet's machines, so it
+	// doesn't work on the home network.
+	ErrTailnetCode = errors.New("the enrollment code is for the tailnet")
 	// ErrCodeExpired means the code expired.
 	ErrCodeExpired = errors.New("the enrollment code expired")
 	// ErrCodeUsed means another machine enrolled with the code.
@@ -79,8 +82,7 @@ func (s *Store) NewLANEnrollmentCode(ctx context.Context, deviceID, by string, n
 }
 
 // LANCodeDevice returns the ID of the machine on the local network that code
-// was made for, or ErrUnknownCode, also for a code for the tailnet's
-// machines, or ErrCodeExpired.
+// was made for, or ErrUnknownCode, ErrTailnetCode or ErrCodeExpired.
 func (s *Store) LANCodeDevice(ctx context.Context, code string, now time.Time) (string, error) {
 	var (
 		expires int64
@@ -94,7 +96,7 @@ func (s *Store) LANCodeDevice(ctx context.Context, code string, now time.Time) (
 	case err != nil:
 		return "", wrapCodeErr("check an enrollment code", err)
 	case !strings.HasPrefix(id.String, lanPrefix):
-		return "", ErrUnknownCode
+		return "", ErrTailnetCode
 	case now.UnixMilli() >= expires:
 		return "", ErrCodeExpired
 	}

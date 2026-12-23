@@ -39,7 +39,7 @@
 	import UsageTrends from './UsageTrends.svelte';
 
 	interface Props {
-		device: Device;
+		device: Pick<Device, 'id' | 'name' | 'measuredBy' | 'metrics' | 'docker' | 'ssh'>;
 		open: boolean;
 		/** What to rank by. */
 		metric: UsageMetric;

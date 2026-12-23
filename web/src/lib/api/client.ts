@@ -254,6 +254,21 @@ export function putLANSettings(mac: string, settings: SetLANSettings): Promise<L
 }
 
 /**
+ * A new command that installs the agent on one device of the local network, which then reports over
+ * the home network. Admins only.
+ */
+export function newLANAgentCode(mac: string): Promise<AgentCode> {
+	return request('POST', `lan/${encodeURIComponent(mac)}/agent/codes`);
+}
+
+/** Revokes the agent of a device on the local network, and says so in a toast. Admins only. */
+export function revokeLANAgent(mac: string): Promise<void> {
+	return mutate('DELETE', `lan/${encodeURIComponent(mac)}/agent`, undefined, {
+		success: 'Agent revoked'
+	});
+}
+
+/**
  * Sends a Wake-on-LAN packet to a device on the local network, and says so in a toast. Sending it
  * doesn't mean the device woke up. Admins only.
  */

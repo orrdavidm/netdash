@@ -2,17 +2,18 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import Network from '@lucide/svelte/icons/network';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { resolve } from '$app/paths';
 	import AdminOnly from '#lib/AdminOnly.svelte';
-	import { agentRuns, agentState } from '#lib/agent.js';
-	import { revokeAgent } from '#lib/api/client.js';
-	import type { Device } from '#lib/api/types.js';
+	import { agentRuns, agentState, lanAgentState } from '#lib/agent.js';
+	import { revokeAgent, revokeLANAgent } from '#lib/api/client.js';
+	import type { Device, LANDevice } from '#lib/api/types.js';
 	import { deviceIcon } from '#lib/device.js';
 	import AddAgent from '#lib/devices/AddAgent.svelte';
 	import AgentUninstall from '#lib/devices/AgentUninstall.svelte';
 	import UninstallAgent from '#lib/devices/UninstallAgent.svelte';
-	import { dateTime, osLabel, plural } from '#lib/format.js';
+	import { ago, dateTime, osLabel, plural } from '#lib/format.js';
 	import { live } from '#lib/live.svelte.js';
 	import type { Status } from '#lib/status.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -25,10 +26,12 @@
 
 	const devices = $derived(live.snapshot?.devices ?? []);
 	const now = $derived(live.snapshot ? Date.parse(live.snapshot.generatedAt) : Date.now());
+	/** The devices without Tailscale whose agents report over the home network. */
+	const onLAN = $derived((live.snapshot?.lan ?? []).filter((d) => d.agent && !d.deviceId));
 	const reporting = $derived(devices.filter((d) => d.measuredBy).length);
 
 	/** The device whose agent an admin is about to revoke. */
-	let revoking = $state<{ id: string; name: string } | null>(null);
+	let revoking = $state<{ id: string; name: string; mac?: string } | null>(null);
 	let confirmOpen = $state(false);
 	let busy = $state(false);
 
@@ -39,8 +42,8 @@
 		unknown: 'text-fg-faint'
 	};
 
-	function askRevoke(d: Device) {
-		revoking = { id: d.id, name: d.name };
+	function askRevoke(d: Device | LANDevice) {
+		revoking = { id: d.id, name: d.name, mac: 'mac' in d ? d.mac : undefined };
 		confirmOpen = true;
 	}
 
@@ -50,7 +53,7 @@
 		}
 		busy = true;
 		try {
-			await revokeAgent(revoking.id);
+			await (revoking.mac ? revokeLANAgent(revoking.mac) : revokeAgent(revoking.id));
 			confirmOpen = false;
 		} catch {
 			// revokeAgent showed the error as a toast.
@@ -155,6 +158,48 @@
 						</AdminOnly>
 					</li>
 				{/each}
+				{#each onLAN as d (d.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+						<span
+							class="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-raised text-fg-muted"
+						>
+							<Network class="size-4" strokeWidth={1.6} />
+						</span>
+						<span class="min-w-0 flex-1">
+							<a
+								href={resolve('/devices/lan/[mac]', { mac: d.mac })}
+								class="block truncate text-[14px] font-medium text-fg hover:underline pointer-coarse:-my-1.5 pointer-coarse:py-1.5"
+							>
+								{d.name}
+							</a>
+							<span class="block truncate font-mono text-[11px] text-fg-subtle">
+								home network{d.agent?.lastSeen
+									? ` · v${d.agent.version} · heartbeat ${ago(d.agent.lastSeen, now)}`
+									: ''}
+							</span>
+						</span>
+						<span
+							class={[
+								'flex shrink-0 items-center gap-1.5 text-[12px]',
+								tone[lanAgentState(d).status]
+							]}
+						>
+							<StatusDot status={lanAgentState(d).status} />
+							{lanAgentState(d).label}
+						</span>
+						<AdminOnly>
+							<span class="flex shrink-0 gap-1">
+								<AddAgent
+									lan={d}
+									label={d.agent?.outdated ? 'Update' : 'Re-enroll'}
+									size="xs"
+									variant="ghost"
+								/>
+								<Button size="xs" variant="ghost" onclick={() => askRevoke(d)}>Revoke</Button>
+							</span>
+						</AdminOnly>
+					</li>
+				{/each}
 			</ul>
 		{/if}
 	</Card>
@@ -175,6 +220,18 @@
 					enrolled on, as Tailscale says, and stops taking them when an admin revokes it.
 				</span>
 			</p>
+			{#if live.snapshot?.hub.lanAgents}
+				<p>
+					A machine without Tailscale can have an agent too, which reports over the home network.
+					Add it from the machine's row on the
+					<a
+						href={resolve('/devices/lan')}
+						class="underline decoration-line-heavy underline-offset-4 hover:text-fg"
+					>
+						Local network
+					</a> page. Its command only works on that machine.
+				</p>
+			{/if}
 			<p>
 				On macOS it runs as a LaunchAgent, which logs to
 				<code class="font-mono text-[12px]">~/Library/Logs/bield-agent.log</code>. On Linux it's a

@@ -338,8 +338,8 @@ func TestSeed(t *testing.T) {
 		t.Errorf("Role(sam) = %q, %v, want viewer", role, err)
 	}
 	enrolled, err := st.Enrollments(t.Context())
-	if err != nil || len(enrolled) != 9 {
-		t.Errorf("Enrollments() = %d, %v, want the 9 machines with agents", len(enrolled), err)
+	if err != nil || len(enrolled) != 10 {
+		t.Errorf("Enrollments() = %d, %v, want the 9 machines with agents and the media box", len(enrolled), err)
 	}
 	if access, err := st.SSHAccess(t.Context()); err != nil || len(access) != 10 {
 		t.Errorf("SSHAccess() = %d, %v, want the hub and 9 more", len(access), err)

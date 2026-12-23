@@ -597,6 +597,14 @@ type LANDevice struct {
 	// DeviceID is the ID of the tailnet device it is, if Bield matched it to
 	// one, by the address Bield reaches the device at or by name.
 	DeviceID string `json:"deviceId,omitempty"`
+	// StatusReason says why it needs attention, such as "Disk 91% full", if
+	// its agent says it does.
+	StatusReason string `json:"statusReason,omitempty"`
+	// Agent is its agent, if one enrolled over the home network, and Metrics
+	// and Info are what that reported.
+	Agent   *Agent      `json:"agent,omitempty"`
+	Metrics *Metrics    `json:"metrics,omitempty"`
+	Info    *DeviceInfo `json:"info,omitempty"`
 	// Settings are what admins set for it in Bield.
 	Settings LANSettings `json:"settings"`
 }
@@ -687,6 +695,9 @@ type Hub struct {
 	// LAN is whether Bield lists the devices on the local network from
 	// Firewalla, so the app shows them.
 	LAN bool `json:"lan"`
+	// LANAgents is whether the agent can run on those devices too, and report
+	// over the home network, which Bield has to be served on.
+	LANAgents bool `json:"lanAgents"`
 	// Update is a newer release of Bield than the one running, if Bield
 	// found one. It's nil if admins turned the check off.
 	Update *HubUpdate `json:"update,omitempty"`
@@ -914,6 +925,8 @@ type Agent struct {
 	// EnrolledBy is the login of the admin who made the code it enrolled
 	// with.
 	EnrolledBy string `json:"enrolledBy,omitempty" bield:"secret"`
+	// LAN reports whether it reports over the home network, not the tailnet.
+	LAN bool `json:"lan,omitempty"`
 }
 
 // Status is the state of something Bield watches, such as a device.

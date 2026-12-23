@@ -150,6 +150,25 @@ func runLANShow(c *Call) error {
 			v.Field("Last seen", v.since(*d.LastSeen))
 		}
 		v.Field("Tailnet device", cmp.Or(d.DeviceID, "-"))
+		if d.StatusReason != "" {
+			v.Field("Attention", d.StatusReason)
+		}
+		if a := d.Agent; a != nil {
+			agent := strings.TrimSpace("over the home network " + a.Version)
+			if a.Stale {
+				agent += ", stopped reporting"
+			}
+			v.Field("Agent", agent)
+		}
+		if m := d.Metrics; m != nil {
+			v.Field("CPU", percent(m.CPU))
+			if m.Memory != nil {
+				v.Field("Memory", fmt.Sprintf("%s of %s (%s)", bytesLabel(m.Memory.Used), bytesLabel(m.Memory.Total), share(m.Memory.Used, m.Memory.Total)))
+			}
+			if m.Disk != nil {
+				v.Field("Disk", fmt.Sprintf("%s of %s (%s)", bytesLabel(m.Disk.Used), bytesLabel(m.Disk.Total), share(m.Disk.Used, m.Disk.Total)))
+			}
+		}
 		v.Field("Alert when offline", strconv.FormatBool(d.Settings.AlertOffline))
 		if d.Settings.Notes != "" {
 			v.Field("Notes", d.Settings.Notes)

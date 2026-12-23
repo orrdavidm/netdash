@@ -1,11 +1,11 @@
 <!--
 	A device on the local network, on the network map: its lamp, its name, and
-	its address. It isn't on the tailnet, so there's nothing else to measure.
+	its address, and if it has an agent, its CPU and disk.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { LANDevice } from '#lib/api/types.js';
-	import { since } from '#lib/format.js';
+	import { percent, ratio, since } from '#lib/format.js';
 	import StatusDot from '#lib/ui/StatusDot.svelte';
 
 	interface Props {
@@ -24,7 +24,9 @@
 </script>
 
 <a
-	href="{resolve('/devices/lan')}#{d.id}"
+	href={d.agent
+		? resolve('/devices/lan/[mac]', { mac: d.mac })
+		: `${resolve('/devices/lan')}#${d.id}`}
 	target={embedded ? '_blank' : undefined}
 	rel={embedded ? 'noopener' : undefined}
 	class={[
@@ -49,7 +51,17 @@
 	<span class="flex h-4 shrink-0 justify-between gap-2">
 		{#if d.online}
 			<span class="shrink-0 font-mono text-[11px] leading-4 text-fg-faint">{d.ip || '—'}</span>
-			<span class="truncate text-[12px] leading-4 text-fg-faint">{d.vendor}</span>
+			{#if d.status === 'attention'}
+				<span class="truncate text-[12px] leading-4 text-amber">{d.statusReason}</span>
+			{:else if d.metrics}
+				<span class="truncate font-mono text-[11px] leading-4 text-fg-muted">
+					CPU {percent(d.metrics.cpu)} · Disk {percent(
+						ratio(d.metrics.disk?.used, d.metrics.disk?.total)
+					)}
+				</span>
+			{:else}
+				<span class="truncate text-[12px] leading-4 text-fg-faint">{d.vendor}</span>
+			{/if}
 		{:else}
 			<span class="truncate text-[12px] leading-4 text-red-fg">
 				Offline{d.lastSeen ? ` ${since(d.lastSeen, now)}` : ''}

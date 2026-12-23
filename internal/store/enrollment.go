@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -54,6 +55,50 @@ func (s *Store) NewEnrollmentCode(ctx context.Context, by string, now time.Time)
 		return "", time.Time{}, fmt.Errorf("make an enrollment code: %w", err)
 	}
 	return code, expires, nil
+}
+
+// lanPrefix starts the IDs of the machines on the local network, which stand
+// where a node ID does. No node ID has a colon.
+const lanPrefix = "lan:"
+
+// NewLANEnrollmentCode is NewEnrollmentCode for the machine on the local
+// network with ID deviceID, such as lan:aa:bb:cc:dd:ee:ff. The code only ever
+// works for that machine, as if it had used the code already.
+func (s *Store) NewLANEnrollmentCode(ctx context.Context, deviceID, by string, now time.Time) (code string, expires time.Time, err error) {
+	if !strings.HasPrefix(deviceID, lanPrefix) {
+		return "", time.Time{}, fmt.Errorf("make an enrollment code: %q isn't on the local network", deviceID)
+	}
+	code, expires = rand.Text(), now.Add(EnrollmentCodeLife)
+	_, err = s.db.ExecContext(ctx,
+		"INSERT INTO enrollment_codes (code_hash, created_by, created_at, expires_at, node_id) VALUES (?, ?, ?, ?, ?)",
+		hash(code), by, now.UnixMilli(), expires.UnixMilli(), deviceID)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("make an enrollment code: %w", err)
+	}
+	return code, expires, nil
+}
+
+// LANCodeDevice returns the ID of the machine on the local network that code
+// was made for, or ErrUnknownCode, also for a code for the tailnet's
+// machines, or ErrCodeExpired.
+func (s *Store) LANCodeDevice(ctx context.Context, code string, now time.Time) (string, error) {
+	var (
+		expires int64
+		id      sql.NullString
+	)
+	err := s.db.QueryRowContext(ctx,
+		"SELECT expires_at, node_id FROM enrollment_codes WHERE code_hash = ?", hash(code)).Scan(&expires, &id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", ErrUnknownCode
+	case err != nil:
+		return "", wrapCodeErr("check an enrollment code", err)
+	case !strings.HasPrefix(id.String, lanPrefix):
+		return "", ErrUnknownCode
+	case now.UnixMilli() >= expires:
+		return "", ErrCodeExpired
+	}
+	return id.String, nil
 }
 
 // CheckEnrollmentCode returns nil if the machine with node ID nodeID can

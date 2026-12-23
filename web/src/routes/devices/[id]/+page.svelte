@@ -439,7 +439,9 @@
 					<span class="font-mono text-[11px] text-fg-faint">measured by the hub</span>
 				{:else if device.agent?.version}
 					<span class="flex items-center gap-1 font-mono text-[11px] text-fg-faint">
-						<Bot class="size-3" /> agent v{device.agent.version}
+						<Bot class="size-3" /> agent v{device.agent.version}{device.agent.lan
+							? ', home network'
+							: ''}
 					</span>
 				{/if}
 			{/snippet}

@@ -20,7 +20,7 @@ const (
 // deviceUsage answers GET /api/devices/{id}/usage, with the device's latest
 // sample, or with ?at=, the stored minute nearest that time.
 func (h *handler) deviceUsage(w http.ResponseWriter, r *http.Request) {
-	_, historyID, ok := h.device(r)
+	_, historyID, ok := h.measured(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -59,7 +59,7 @@ func (h *handler) deviceUsage(w http.ResponseWriter, r *http.Request) {
 
 // usageHistory answers GET /api/devices/{id}/usage/history.
 func (h *handler) usageHistory(w http.ResponseWriter, r *http.Request) {
-	_, historyID, ok := h.device(r)
+	_, historyID, ok := h.measured(r)
 	if !ok {
 		h.notFound(w, r)
 		return

@@ -94,6 +94,11 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 	current := map[string]bool{}
 	for _, m := range machines {
 		d, ok := byID[m.deviceID]
+		source, deviceID := string(AlertSourceMetrics), m.deviceID
+		if isLANID(m.deviceID) {
+			d, ok = lanMachine(snap, m.deviceID)
+			source, deviceID = string(AlertSourceLAN), ""
+		}
 		if !ok || !m.current || d.Metrics == nil {
 			continue
 		}
@@ -101,7 +106,7 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 		t := src.thresholdsFor(d.ID)
 		metrics := func(kind string, sev alerts.Severity, title, detail string) {
 			add(alerts.Condition{
-				Key: kind + ":" + d.ID, Source: string(AlertSourceMetrics), DeviceID: d.ID, Severity: sev,
+				Key: kind + ":" + d.ID, Source: source, DeviceID: deviceID, Severity: sev,
 				Title: title, Detail: detail,
 			})
 		}
@@ -195,6 +200,18 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 		}
 	}
 
+	if rules.AgentStopped {
+		for _, d := range snap.LAN {
+			if a := d.Agent; a != nil && a.Stale && a.LastSeen != nil && d.DeviceID == "" {
+				add(alerts.Condition{
+					Key: "agent:" + d.ID, Source: string(AlertSourceLAN), Severity: alerts.Warning,
+					Title:  "Agent on " + d.Name + " stopped reporting",
+					Detail: "Firewalla sees it on the local network, but its last heartbeat came " + ago(now.Sub(*a.LastSeen)) + ".",
+				})
+			}
+		}
+	}
+
 	for _, c := range snap.Collectors {
 		if !rules.Collectors || c.State != CollectorStateFailing {
 			continue
@@ -253,6 +270,17 @@ func alertConditions(snap Snapshot, machines []machine, src sources, started, no
 		// An alert of a rule that's turned off has nothing to wait for.
 		if !ruleOn(rules, key) {
 			return true
+		}
+		if kind, id, ok := lanAlertDevice(key); ok {
+			d, listed := lanMachine(snap, id)
+			switch {
+			case src.lan == nil:
+				return true
+			case !listed || kind == "agent":
+				return lanFresh
+			}
+			// As for AlertSourceMetrics below.
+			return current[id] || d.Agent == nil
 		}
 		// A device that left the tailnet takes its alerts with it.
 		d, ok := byID[deviceID]

@@ -28,8 +28,13 @@ const maxHeartbeat = 256 << 10
 // that it came from the machine the agent enrolled on, so it counts for that
 // machine, whatever the heartbeat itself claims.
 func (h *handler) heartbeat(w http.ResponseWriter, r *http.Request) {
-	d, historyID, ok := h.deviceByID(callerOf(r).node)
-	if !ok {
+	node := callerOf(r).node
+	_, historyID, ok := h.deviceByID(node)
+	onLAN := isLANID(node)
+	switch {
+	case onLAN:
+		historyID = node
+	case !ok:
 		h.writeJSON(w, r, http.StatusNotFound, ErrorBody{Error: notOnTailnet + "; it tries again with the next heartbeat"})
 		return
 	}
@@ -75,7 +80,12 @@ func (h *handler) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if s, ok := usage.ParseAgent(hb.Usage, report.ReceivedAt, report.Info.Cores); ok {
 		h.opts.Usage.Record(r.Context(), historyID, s)
 	}
-	h.log.Debug("took a heartbeat", "device", d.ID)
+	h.log.Debug("took a heartbeat", "device", node)
+	if onLAN {
+		// Only metrics come over the home network (see homeAgentRoutes).
+		h.writeJSON(w, r, http.StatusOK, heartbeatReply{})
+		return
+	}
 	reply := heartbeatReply{Inference: h.takeInference(r, historyID, hb.Inference)}
 	if h.codingEnabled(r, historyID) {
 		reply.Coding, reply.Threads = &codingFlag{Enabled: true}, h.takeThreads(historyID, hb.Threads)
@@ -297,6 +307,8 @@ func (h *handler) installRefusal(r *http.Request) (refusal, code string) {
 	if ok, _ := h.limits.enroll.allow(limitKey(c, r.RemoteAddr), time.Now()); !ok {
 		// A script that says so, like the other refusals: curl -f would hide a 429.
 		refusal = "this machine asked for too many install commands in a row, so wait a moment and run the command again"
+	} else if onHomeNetwork(r) {
+		_, _, refusal = h.checkLANCode(r, code)
 	} else if c.reason == ReasonWhoIsFailed {
 		// Without the machine, a code it used would look like another
 		// machine's.
@@ -342,6 +354,10 @@ func writeScript(w http.ResponseWriter, script string) {
 // The router has checked the code.
 func (h *handler) enroll(w http.ResponseWriter, r *http.Request) {
 	node := callerOf(r).node
+	if isLANID(node) {
+		h.enrollLAN(w, r, node)
+		return
+	}
 	d, historyID, ok := h.deviceByID(node)
 	if !ok {
 		// The code isn't used, so the same command works in a moment.
@@ -389,7 +405,11 @@ func (h *handler) unenroll(w http.ResponseWriter, r *http.Request) {
 	}
 	h.opts.Feed.Poke()
 	h.log.Info("an agent was uninstalled", "device", node)
-	h.logEvent(r, store.Event{Kind: string(EventKindAgent), DeviceID: node, Message: "The agent on " + h.deviceName(r, node) + " was uninstalled"})
+	eventDevice := node
+	if isLANID(node) {
+		eventDevice = ""
+	}
+	h.logEvent(r, store.Event{Kind: string(EventKindAgent), DeviceID: eventDevice, Message: "The agent on " + h.deviceName(r, node) + " was uninstalled"})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -415,7 +435,12 @@ func (h *handler) revokeAgent(w http.ResponseWriter, r *http.Request) {
 	defer h.agentsMu.Unlock()
 	// Unlike uninstalling, revoking deletes the code the agent enrolled with,
 	// so running its install command again doesn't undo the revoke.
-	revoked, err := h.opts.Store.Revoke(r.Context(), h.nodesOf(historyID)...)
+	nodes := h.nodesOf(historyID)
+	lanAgent := h.lanAgentOf(r, d.ID)
+	if lanAgent != "" {
+		nodes = append(nodes, lanAgent)
+	}
+	revoked, err := h.opts.Store.Revoke(r.Context(), nodes...)
 	if err != nil {
 		h.fail(w, r, "revoke an agent", err)
 		return
@@ -424,6 +449,12 @@ func (h *handler) revokeAgent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.fail(w, r, "forget an agent", err)
 		return
+	}
+	if lanAgent != "" {
+		if _, err := h.forgetReports(r.Context(), lanAgent); err != nil {
+			h.fail(w, r, "forget an agent", err)
+			return
+		}
 	}
 	if !revoked && !forgot {
 		h.writeJSON(w, r, http.StatusNotFound, ErrorBody{Error: "this device has no agent"})
@@ -470,8 +501,13 @@ func (h *handler) nodesOf(id string) []string {
 }
 
 // appURL returns where the app is, without a trailing slash: the public URL
-// if an admin set one, else where Bield listens on the tailnet.
+// if an admin set one, else where Bield listens on the tailnet. On the home
+// network it's always the address there, since a machine there may reach no
+// other.
 func (h *handler) appURL(r *http.Request) string {
+	if onHomeNetwork(r) {
+		return h.opts.HomeURL
+	}
 	if u := h.opts.Settings.Get(r.Context()).General.PublicURL; u != "" {
 		return u
 	}

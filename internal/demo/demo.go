@@ -45,6 +45,9 @@ type Demo struct {
 	machines []*machine
 	byID     map[string]*machine
 	node     *Node
+	// mediaBox is a machine on the local network without Tailscale, whose
+	// agent reports over the home network.
+	mediaBox *machine
 
 	host     *Host
 	services *services
@@ -78,6 +81,7 @@ func New(opts Options) *Demo {
 	for _, m := range d.machines {
 		d.byID[m.id] = m
 	}
+	d.mediaBox = newMediaBox()
 	hub := d.machines[0]
 
 	tn := tailnettest.New(d.status(d.start))

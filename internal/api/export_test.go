@@ -117,6 +117,9 @@ func DemoRefusals() []string {
 // Redact is redact, for any value.
 func Redact(v any) any { return redact(v) }
 
+// Publish builds a new snapshot and returns it.
+func (f *Feed) Publish(ctx context.Context) Snapshot { return f.publish(ctx).snap }
+
 // Latest returns the feed's latest snapshot, as admins see it, building the
 // first one if there's none yet.
 func (f *Feed) Latest() Snapshot { return f.latest(context.Background()).snap }

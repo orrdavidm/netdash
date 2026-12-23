@@ -19,8 +19,9 @@ const sessionCookie = "__Host-bield-session"
 type homeKey struct{}
 
 // OnHomeNetwork returns app, a handler from New, as the home network gets it.
-// Neither Tailscale nor OIDC names anyone there, so a caller is who they signed in as with
-// a password, or else anonymous. The mark is on the request's context, which
+// Neither Tailscale nor OIDC names anyone there, so a caller is who they
+// signed in as with a password, an agent with a secret (see lanAgentCaller),
+// or else anonymous. The mark is on the request's context, which
 // nothing a client sends can change. The listener must serve HTTPS.
 func OnHomeNetwork(app http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -172,7 +172,7 @@ func (h *handler) historyRange(w http.ResponseWriter, r *http.Request) (from, to
 
 // deviceHistory answers GET /api/devices/{id}/history.
 func (h *handler) deviceHistory(w http.ResponseWriter, r *http.Request) {
-	d, historyID, ok := h.device(r)
+	pingsID, historyID, ok := h.measured(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -181,7 +181,7 @@ func (h *handler) deviceHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	pings, err := h.opts.Store.RTTHistory(r.Context(), d.ID, from, step)
+	pings, err := h.opts.Store.RTTHistory(r.Context(), pingsID, from, step)
 	if err != nil {
 		h.fail(w, r, "read a device's history", err)
 		return

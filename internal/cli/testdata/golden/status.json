@@ -17,7 +17,8 @@
       "checkFailures": 2
     },
     "demo": false,
-    "lan": false
+    "lan": false,
+    "lanAgents": false
   },
   "me": {
     "signedIn": true,

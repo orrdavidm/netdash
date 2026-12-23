@@ -80,6 +80,9 @@ type FeedOptions struct {
 	LAN func() lan.Reading
 	// LANChanged receives a value when LAN's answer changes.
 	LANChanged <-chan struct{}
+	// LANAgents says that Bield is served on the home network, so agents can
+	// report over it (see OnHomeNetwork).
+	LANAgents bool
 	// SSH says how Bield logs in to each machine, by access ID. It's nil
 	// if Bield doesn't.
 	SSH func() map[string]ssh.Access
@@ -372,7 +375,7 @@ func (f *Feed) build(ctx context.Context) *published {
 	}
 	if f.opts.LAN != nil {
 		r := f.opts.LAN()
-		src.lan = &r
+		src.lan, src.lanAgents = &r, f.opts.LANAgents
 	}
 
 	snap, machines := newSnapshot(src, now)

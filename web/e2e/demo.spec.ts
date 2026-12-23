@@ -509,6 +509,20 @@ for (const [path, what] of [
 	});
 }
 
+test('a machine without Tailscale has its numbers, and a command for its agent', async ({
+	page
+}) => {
+	await visit(page, '/devices/lan');
+	await page.getByRole('link', { name: 'Media box' }).click();
+
+	await expect(page.getByRole('heading', { name: 'Media box' })).toBeVisible();
+	await expect(page.getByText('Memory', { exact: true }).first()).toBeVisible();
+	await expect(page.getByText('jellyfin').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Re-enroll' }).click();
+	await expect(page.getByText('https://bield.home.example.com/api/agent/install/')).toBeVisible();
+	await expect(page.getByText('It only works on Media box')).toBeVisible();
+});
+
 test('another site can frame the map if an admin allows it, and nothing else', async ({
 	page,
 	baseURL

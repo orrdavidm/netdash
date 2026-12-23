@@ -10,6 +10,7 @@
 	import { resolve } from '$app/paths';
 	import AdminOnly from '#lib/AdminOnly.svelte';
 	import type { LANDevice } from '#lib/api/types.js';
+	import AddAgent from '#lib/devices/AddAgent.svelte';
 	import { plural, since } from '#lib/format.js';
 	import LANSettingsDialog from '#lib/lan/LANSettingsDialog.svelte';
 	import WakeButton from '#lib/lan/WakeButton.svelte';
@@ -141,19 +142,29 @@
 				>
 					<span class="w-2 shrink-0"><StatusDot status={d.status} class="block" /></span>
 					<span class="min-w-0 flex-1">
-						<span class="block truncate text-[13px] leading-5 font-medium text-fg">{d.name}</span>
+						<a
+							href={resolve('/devices/lan/[mac]', { mac: d.mac })}
+							class="block truncate text-[13px] leading-5 font-medium text-fg hover:underline pointer-coarse:-my-1 pointer-coarse:py-1"
+						>
+							{d.name}
+						</a>
 						<span class="block truncate text-[12px] leading-4 text-fg-faint">
+							{#if d.agent}
+								{d.agent.stale ? 'Agent stopped reporting' : 'Agent'} ·
+							{/if}
 							{subtitle(d) || (d.deviceId ? 'On the tailnet' : 'Unknown maker')}
 						</span>
 					</span>
 					<span class="w-32 shrink-0 font-mono text-[12px] text-fg-muted max-sm:hidden">
 						{d.ip || '—'}
 					</span>
-					<span class="w-36 shrink-0 font-mono text-[11px] text-fg-faint max-lg:hidden">
+					<span class="w-36 shrink-0 font-mono text-[11px] text-fg-faint max-xl:hidden">
 						{d.mac}
 					</span>
 					<span class="w-28 shrink-0 text-[12px] max-md:hidden">
-						{#if d.online}
+						{#if d.status === 'attention'}
+							<span class="text-amber">{d.statusReason}</span>
+						{:else if d.online}
 							<span class="text-fg-muted">Online</span>
 						{:else}
 							<span class="text-fg-faint">
@@ -174,7 +185,10 @@
 						{/if}
 					</span>
 					<AdminOnly>
-						<span class="flex w-28 shrink-0 justify-end gap-1">
+						<span class="flex w-40 shrink-0 justify-end gap-1">
+							{#if live.snapshot.hub.lanAgents && d.online && !d.deviceId && !d.agent}
+								<AddAgent lan={d} label="Add agent" size="xs" variant="ghost" />
+							{/if}
 							{#if !d.online}
 								<WakeButton mac={d.mac} name={d.name} />
 							{/if}

@@ -125,6 +125,10 @@ type Options struct {
 	// netdash.home.example.com, or "" if it isn't served there (see
 	// OnHomeNetwork).
 	HomeName string
+	// HomeURL is the address of the app there, such as
+	// https://netdash.home.example.com, which agents without Tailscale send
+	// their heartbeats to.
+	HomeURL string
 	// Stopping is closed when the server starts to shut down, which ends
 	// responses that would otherwise never finish, such as GET /api/stream.
 	// If it's nil, they end only when the client goes away.
@@ -220,6 +224,8 @@ func (h *handler) routes(rt *router) {
 	// is for admins, and logged.
 	rt.write("PUT /api/lan/{mac}/settings", h.setLANSettings)
 	rt.write("POST /api/lan/{mac}/wake", h.wakeLAN)
+	rt.write("POST /api/lan/{mac}/agent/codes", h.newLANCode)
+	rt.write("DELETE /api/lan/{mac}/agent", h.revokeLANAgent)
 	rt.read("GET /api/devices/{id}/coding", viewers, h.deviceCoding)
 	rt.write("PUT /api/devices/{id}/coding", h.setDeviceCoding)
 	rt.read("GET /api/coding", viewers, h.fleetCoding)

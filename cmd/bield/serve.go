@@ -409,14 +409,17 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		feedOpts.Systemd, feedOpts.SystemdChanged = units.Reading, units.Changes()
 	}
 	var wake func(context.Context, string) error
+	homeAddr := homeURL(cfg)
 	if world != nil {
 		lanSource = world.LAN()
 		// The demo's devices are made up, and the API refuses to wake them.
+		homeAddr = "https://bield.home.example.com"
 	}
 	if lanSource != nil {
 		devices := lan.NewCollector(lan.Options{Source: lanSource, Logger: logger})
 		wg.Go(func() { devices.Run(ctx) })
 		feedOpts.LAN, feedOpts.LANChanged = devices.Reading, devices.Changes()
+		feedOpts.LANAgents = homeAddr != ""
 		wake = lan.Waker{Addr: cfg.WakeAddr}.Wake
 	}
 	feed := api.NewFeed(feedOpts)
@@ -478,6 +481,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		Wake:      wake,
 		AppURL:    res.url,
 		HomeName:  cfg.HomeName,
+		HomeURL:   homeAddr,
 		Stopping:  stopping,
 		Logger:    logger,
 	})
@@ -489,7 +493,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		wg.Go(func() { homeCert.Run(ctx) })
 		srvs.start(api.OnHomeNetwork(appHandler), homeCert.Listener(homeLn))
 		logger.Info("serving the home network too, where people sign in with a password",
-			"url", "https://"+cfg.HomeName, "address", homeLn.Addr().String())
+			"url", homeAddr, "address", homeLn.Addr().String())
 	}
 	if editors != nil {
 		wg.Go(func() { editors.Run(ctx) })
@@ -538,6 +542,19 @@ func listenHome(ctx context.Context, cfg config.Config, logger *slog.Logger) (ne
 		return nil, nil, fmt.Errorf("listen on the home network: %w", err)
 	}
 	return ln, cert, nil
+}
+
+// homeURL returns the address of the app on the home network, or "" if it
+// isn't served there. config.Parse has checked its parts.
+func homeURL(cfg config.Config) string {
+	if cfg.HomeListen == "" {
+		return ""
+	}
+	_, port, err := net.SplitHostPort(cfg.HomeListen)
+	if err != nil || port == "443" {
+		return "https://" + cfg.HomeName
+	}
+	return "https://" + net.JoinHostPort(cfg.HomeName, port)
 }
 
 // newLANSource returns where Bield lists the devices on the local network

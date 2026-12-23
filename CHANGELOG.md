@@ -10,6 +10,7 @@ What netdash adds to Bield.
 
 - **The home network**: with `BIELD_HOME_LISTEN`, `BIELD_HOME_NAME` and a Cloudflare API token, Bield is also served to devices without Tailscale, over HTTPS with a certificate from Let's Encrypt that it gets and renews itself. People sign in there with a password that `bield admin set-password` sets, and have the role they have on the tailnet. It's off by default, and nothing changes on the tailnet. See `docs/home.md`.
 - **Local network**: with `BIELD_FIREWALLA_DOMAIN` and an MSP token, Bield lists every device Firewalla sees on the local network, every minute and read-only, and matches the ones on the tailnet by the address Bield reaches them at or by name. Devices that aren't on the tailnet can raise an alert when Firewalla stops seeing them, off by default. Admins can send a Wake-on-LAN packet to an offline device, from its page, the Local network page or `bield lan wake`, and it goes in the activity log. The map on Overview shows the ones that are online and not on the tailnet, under the machines.
+- **Agents without Tailscale**: with the home network and Firewalla set up, a Linux, macOS or Windows machine on the local network can run the agent and report over HTTPS at home. Its page has its CPU, memory, disk, history and what it runs, the map shows its CPU and disk, and it raises the same metric alerts. **Add agent** on the Local network page makes a command that only works on that device. A tailnet machine that can't open Bield's tailnet address can use it too. See `docs/home.md`.
 
 ## 0.12.1 - 2026-12-23
 

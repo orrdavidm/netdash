@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/manasseh-fikadu/bield/internal/lan"
@@ -17,6 +18,28 @@ type lanDevice struct {
 	// offlineFor is how long it has been gone, or 0 if it's online.
 	offlineFor time.Duration
 }
+
+// The media box is a machine without Tailscale that has an agent.
+const (
+	mediaBoxMAC = "02:00:5e:20:01:00"
+	// mediaBoxIndex is past any machine of the tailnet's.
+	mediaBoxIndex = 1 << 20
+)
+
+func newMediaBox() *machine {
+	return &machine{
+		index: mediaBoxIndex, id: "lan:" + mediaBoxMAC,
+		host: "media-box", os: "linux", osVersion: "Debian GNU/Linux 13 (trixie)", kernel: "6.12.43+deb13-amd64",
+		model: "Intel NUC", arch: "x86_64",
+		cores: 4, memGB: 7.7, swapGB: 1, diskGB: 233, cpu: 9, cpuSwing: 7, mem: 41, memSwing: 4, disk: 57, diskPerDay: 0.1,
+		rx: 640e3, tx: 210e3, temp: 47, peak: 20, uptime: 33 * 24 * time.Hour, agent: true,
+		workloads: []workload{base("jellyfin.service", 4.5, 620), base("nfs-server.service", 0.4, 30)},
+	}
+}
+
+// measured returns the machines whose metrics Bield has: the tailnet's, and
+// the one on the local network with an agent.
+func (d *Demo) measured() []*machine { return append(slices.Clone(d.machines), d.mediaBox) }
 
 // lanDevices are the demo's home network, besides the machines on the
 // tailnet that are on it too.
@@ -67,5 +90,8 @@ func (l demoLAN) Devices(context.Context) ([]lan.Device, error) {
 		}
 		out = append(out, dev)
 	}
-	return out, nil
+	return append(out, lan.Device{
+		MAC: mediaBoxMAC, IP: netip.AddrFrom4([4]byte{192, 168, 1, 62}), Name: "Media box", Vendor: "Intel Corporate",
+		Group: "Media", Network: "Home", Box: "demo", Online: true, LastSeen: now,
+	}), nil
 }

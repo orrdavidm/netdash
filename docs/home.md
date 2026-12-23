@@ -38,7 +38,7 @@ If your router, or another machine at home, is a [Tailscale subnet router](https
 
 If a subnet router also lets devices at home reach the tailnet, Bield may take all of them for the router itself, and its owner. Tag the router's node in Tailscale, so that it belongs to no one and Bield treats those devices as anonymous.
 
-Leave the **Public URL** setting empty, or on Bield's tailnet name. Agents report to it, and they can only do that over the tailnet.
+Leave the **Public URL** setting empty, or on an address that Bield has on the tailnet. The agents of the tailnet's machines report to it, and they can't do that over the home network with the same command.
 
 ## Signing in
 
@@ -49,4 +49,22 @@ Leave the **Public URL** setting empty, or on Bield's tailnet name. Agents repor
 ## What doesn't work there
 
 - [VS Code](vscode.md) in the browser, which is only on the tailnet.
-- Agents, which are known by their tailnet machine.
+
+## Agents without Tailscale
+
+If Bield also lists your network's devices from [Firewalla](lan.md), a machine without Tailscale can run [the agent](agent.md) and report over the home network: Linux with systemd, macOS or Windows.
+
+1. Open **Devices > Local network**, and press **Add agent** on the machine's row, or open the machine and press **Install the agent**.
+2. Run the command it shows on that machine, within an hour.
+
+The machine then has its CPU, memory, disk, network and history on its own page, its CPU and disk on the map, and alerts when it's short of disk or memory, too busy, or its agent stops.
+
+How Bield knows which machine it is:
+
+- Each command is for one device. It's refused unless it comes from the address where Firewalla sees that device. If the address just changed, try again in a minute.
+- The agent trades the command's code for a secret of its own, which it sends over HTTPS. From then on the secret says which machine it is, so its address can change.
+- That's weaker than on the tailnet, where Tailscale says which machine sent a report. Someone who copies the secret can send made-up numbers for that one machine, and nothing else: it can't sign in, read anything or report for another machine. **Revoke agent** on the machine's page stops it at once.
+
+A machine that's on the tailnet too can use this if it can't open Bield's tailnet address, such as without MagicDNS: choose **Use the home network address** in its install dialog. Its device page then shows what that agent reports. History from an earlier agent isn't shown while this one is in use.
+
+Terminals, files, Docker, AI usage and installing over SSH still need the machine on the tailnet.

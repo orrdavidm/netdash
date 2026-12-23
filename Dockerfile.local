@@ -12,7 +12,7 @@ WORKDIR /src/web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY web/ ./
-RUN bun run build
+RUN bun run build && bun scripts/compress.ts build
 
 FROM golang:1.27 AS bin
 WORKDIR /src
@@ -21,7 +21,7 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/build ./web/build
 ARG VERSION=netdash
-RUN CGO_ENABLED=0 go build -tags ui -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bield ./cmd/bield
+RUN CGO_ENABLED=0 go build -tags ui,ts_omit_debugeventbus -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bield ./cmd/bield
 # So Bield can serve the home network on port 443 (BIELD_HOME_LISTEN) without
 # running as root. It uses the capability for nothing else.
 RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin \

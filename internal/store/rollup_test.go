@@ -162,7 +162,7 @@ func TestStore_historyAcrossBuckets(t *testing.T) {
 		var pings []store.Ping
 		for at := first; at.Before(now); at = at.Add(time.Minute) {
 			rows = append(rows, store.MetricsRow{DeviceID: "laptop", At: at, CPU: new(cpu(at)), Mem: new(50.0)})
-			pings = append(pings, store.Ping{DeviceID: "laptop", At: at, Replied: at.Minute()%10 != 0, RTT: time.Duration(at.Hour()+1) * time.Millisecond})
+			pings = append(pings, store.Ping{DeviceID: "laptop", At: at, Replied: at.Minute()%10 != 0, RTT: time.Duration(at.UTC().Hour()+1) * time.Millisecond})
 		}
 		if err := s.AddMetrics(t.Context(), rows); err != nil {
 			t.Fatal(err)

@@ -7,8 +7,10 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/manasseh-fikadu/bield/internal/api"
+	"github.com/manasseh-fikadu/bield/internal/oidc"
 	"github.com/manasseh-fikadu/bield/internal/store"
 )
 
@@ -217,5 +219,50 @@ func TestSession_guessing(t *testing.T) {
 	}
 	if last.Code != http.StatusTooManyRequests || last.Header().Get("Retry-After") == "" {
 		t.Errorf("the 6th guess = %d, want 429 with Retry-After", last.Code)
+	}
+}
+
+// With OIDC on for the tailnet, the home network still takes only passwords.
+func TestSession_besideOIDC(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"oidc", "both"} {
+		p := &testOIDC{id: oidc.Identity{Login: "oidc:user", Role: "admin", Expires: time.Now().Add(time.Hour)}}
+		opts := withTailnet(t, testTailnet(), api.Options{
+			HomeName: homeName, AuthMode: mode, OIDC: p, OIDCPublicURL: "https://ui.example.org",
+		})
+		if err := opts.Store.SetPassword(t.Context(), bob, password); err != nil {
+			t.Fatal(err)
+		}
+		app := api.New(opts)
+		home := api.OnHomeNetwork(app)
+
+		provider := &http.Cookie{Name: oidc.SessionCookie, Value: "session", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+		if got, want := getMe(t, home, homeRequest(t, http.MethodGet, "/api/me", "", provider)), (api.Me{Reason: api.ReasonSignIn}); got != want {
+			t.Errorf("%s: GET /api/me at home with OIDC's cookie = %+v, want %+v", mode, got, want)
+		}
+		if rec := serve(home, homeRequest(t, http.MethodGet, "/api/snapshot", "", provider)); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: GET /api/snapshot at home with OIDC's cookie = %d, want 403", mode, rec.Code)
+		}
+		if rec := serve(home, homeRequest(t, http.MethodGet, "/auth/oidc/login", "")); rec.Code != http.StatusMisdirectedRequest {
+			t.Errorf("%s: GET /auth/oidc/login at home = %d, want 421", mode, rec.Code)
+		}
+
+		cookie := signIn(t, home, bob)
+		want := api.Me{SignedIn: true, Login: bob, Name: bob, Role: api.RoleViewer, Session: true}
+		if got := getMe(t, home, homeRequest(t, http.MethodGet, "/api/me", "", cookie)); got != want {
+			t.Errorf("%s: GET /api/me signed in at home = %+v, want %+v", mode, got, want)
+		}
+		if rec := serve(home, homeRequest(t, http.MethodGet, "/api/snapshot", "", cookie)); rec.Code != http.StatusOK {
+			t.Errorf("%s: GET /api/snapshot signed in at home = %d, want 200", mode, rec.Code)
+		}
+
+		// And the home network's cookie is worth nothing on the tailnet.
+		r := newRequest(t, http.MethodGet, "/api/snapshot", laptopIP)
+		r.Host = "ui.example.org"
+		r.Header.Set(api.CSRFHeader, "browser")
+		r.AddCookie(cookie)
+		if rec := serve(app, r); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s: GET /api/snapshot on the tailnet with the home cookie = %d, want 401", mode, rec.Code)
+		}
 	}
 }

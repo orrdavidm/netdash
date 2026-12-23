@@ -75,10 +75,10 @@ type Options struct {
 // into buckets every few minutes, and deletes expired history once an hour,
 // unless opts.NoPrune says not to.
 func Open(ctx context.Context, path string, opts Options) (*Store, error) {
-	return open(ctx, path, opts, migrationFiles())
+	return open(ctx, path, opts, migrationFiles(), true)
 }
 
-func open(ctx context.Context, path string, opts Options, files fs.FS) (*Store, error) {
+func open(ctx context.Context, path string, opts Options, files fs.FS, netdash bool) (*Store, error) {
 	migrations, err := loadMigrations(files)
 	if err != nil {
 		return nil, err
@@ -96,6 +96,11 @@ func open(ctx context.Context, path string, opts Options, files fs.FS) (*Store, 
 	}
 	if err := s.migrate(ctx, path, migrations); err != nil {
 		return nil, errors.Join(err, db.Close())
+	}
+	if netdash {
+		if err := s.migrateNetdash(ctx); err != nil {
+			return nil, errors.Join(err, db.Close())
+		}
 	}
 
 	// Pruning runs until Close, even if ctx was only for opening.
@@ -198,8 +203,8 @@ func loadMigrations(files fs.FS) ([]migration, error) {
 // migrate applies the migrations the database hasn't had yet, after backing it
 // up if it already has a schema.
 func (s *Store) migrate(ctx context.Context, path string, migrations []migration) error {
-	var from int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&from); err != nil {
+	from, renumber, err := bieldVersion(ctx, s.db)
+	if err != nil {
 		return err
 	}
 	to := len(migrations)
@@ -210,7 +215,11 @@ func (s *Store) migrate(ctx context.Context, path string, migrations []migration
 		return nil
 	case from > 0:
 		backup := path + ".bak"
-		kept, err := s.backup(ctx, backup, from)
+		stored := from
+		if renumber {
+			stored = oldPasswords
+		}
+		kept, err := s.backup(ctx, backup, stored)
 		if err != nil {
 			return fmt.Errorf("back up the database before migrating: %w", err)
 		}
@@ -242,9 +251,15 @@ func (s *Store) upgrade(ctx context.Context, migrations []migration) (int, error
 	// After a successful Commit, Rollback does nothing.
 	defer func() { _ = tx.Rollback() }()
 
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	version, renumber, err := bieldVersion(ctx, tx)
+	if err != nil {
 		return 0, err
+	}
+	if renumber {
+		// It has netdash's first migration already.
+		if err := setNetdashVersion(ctx, tx, 1); err != nil {
+			return 0, err
+		}
 	}
 	n := 0
 	for _, m := range migrations {

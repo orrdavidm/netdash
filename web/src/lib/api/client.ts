@@ -1,3 +1,4 @@
+import { auth } from '#lib/auth.svelte.js';
 import { toast, type ToastAction } from '#lib/toast.svelte.js';
 import type {
 	Access,
@@ -103,6 +104,7 @@ export async function request<T>(
 	});
 	if (!res.ok) {
 		const err: Partial<ErrorBody> = await res.json().catch(() => ({}));
+		auth.handle(res.status, err);
 		throw new ApiError(res.status, err.error ?? `${res.status} ${res.statusText}`);
 	}
 	return res.status === 204 ? (undefined as T) : res.json();
@@ -152,6 +154,26 @@ export function signIn(login: string, password: string): Promise<void> {
 /** Ends this browser's session on the home network. */
 export function signOut(): Promise<void> {
 	return mutate('DELETE', 'session');
+}
+
+let checking: Promise<void> | undefined;
+
+// A failed socket doesn't tell us whether the session expired.
+export function checkSession() {
+	checking ??= getMe()
+		.then(
+			() => {},
+			() => {}
+		)
+		.finally(() => {
+			checking = undefined;
+		});
+}
+
+export async function changeSession(action: 'tailscale/login' | 'oidc/logout') {
+	const res = await fetch('/auth/' + action, { method: 'POST', headers: csrfHeaders });
+	if (!res.ok) throw new Error('Session change failed');
+	location.reload();
 }
 
 /** How far back a device's history goes. */

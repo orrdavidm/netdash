@@ -15,7 +15,8 @@ for commit in $(git rev-list --no-merges "$base..$head"); do
   case $email in
     *'[bot]@users.noreply.github.com') continue ;;
   esac
-  if ! git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$commit" | grep -qiF "<$email>"; then
+  trailers=$(git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$commit")
+  if ! grep -qiF "<$email>" <<<"$trailers"; then
     git show -s --format='%h %s' "$commit"
     unsigned=$((unsigned + 1))
   fi

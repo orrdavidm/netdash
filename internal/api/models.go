@@ -28,16 +28,22 @@ type modelRoute struct {
 	Kind, Model, Type    string
 	Loaded               bool
 	Served               InferenceServed
-	seenAt               time.Time
+	// reason says why Bield can't serve it, for a place Served is no.
+	reason string
 }
 
 // A modelTable is every model that Bield can send requests to, by name, with
-// the places it runs in order of machine name and port. It's built from the
-// inference store and the tailnet as they were at changes and feed.
+// the places it runs in order of machine name and port, and the places of
+// those it can't serve. It's built from the inference store and the tailnet
+// as they were at changes and feed.
 type modelTable struct {
-	changes uint64
-	feed    *published
-	byName  map[string][]modelRoute
+	changes  uint64
+	feed     *published
+	byName   map[string][]modelRoute
+	unserved map[string][]modelRoute
+	// seenAt says when the agent of the machine with a key was last heard
+	// from, which is asked for each request, since it changes all the time.
+	seenAt func(key string) time.Time
 }
 
 // models keeps the table of models, which it builds again when the store or
@@ -46,6 +52,10 @@ type models struct {
 	mu     sync.Mutex // held while the table is built
 	table  atomic.Pointer[modelTable]
 	flight sync.Map // runnerKey → *atomic.Int64
+	// total counts the requests /v1 is taking or sending on, to any runner.
+	total atomic.Int64
+	// bodies is how many bytes of memory their bodies take.
+	bodies atomic.Int64
 }
 
 type runnerKey struct {
@@ -90,23 +100,29 @@ func (h *handler) modelTable(r *http.Request) *modelTable {
 	// if the tailnet changed since it was published. Keyed by the older one,
 	// the table would be built again by the next request.
 	feed = h.opts.Feed.fresh(r.Context())
-	t := &modelTable{changes: changes, feed: feed, byName: map[string][]modelRoute{}}
+	t := &modelTable{changes: changes, feed: feed, byName: map[string][]modelRoute{}, unserved: map[string][]modelRoute{}, seenAt: h.opts.Inference.SeenAt}
 	for _, run := range h.inferenceList(r, "").Runners {
-		if run.Status != inference.Up || run.Served == InferenceServedNo || run.Stale || isProxy(run) {
+		if run.Status != inference.Up || run.Stale || isProxy(run) {
 			continue
 		}
+		into := t.byName
+		if run.Served == InferenceServedNo {
+			into = t.unserved
+		}
 		for _, m := range run.Models {
-			t.byName[m.ID] = append(t.byName[m.ID], modelRoute{
+			into[m.ID] = append(into[m.ID], modelRoute{
 				Device: run.Device, Key: h.historyKey(run.Device), Machine: run.DeviceName, Port: run.Port,
 				Kind: run.Kind, Model: m.ID, Type: cmp.Or(m.Type, inference.TypeUnknown), Loaded: m.State == "loaded",
-				Served: run.Served, seenAt: run.LastSeenAt,
+				Served: run.Served, reason: run.ServedReason,
 			})
 		}
 	}
-	for _, places := range t.byName {
-		slices.SortStableFunc(places, func(a, b modelRoute) int {
-			return cmp.Or(cmp.Compare(strings.ToLower(a.Machine), strings.ToLower(b.Machine)), cmp.Compare(a.Machine, b.Machine), cmp.Compare(a.Port, b.Port))
-		})
+	for _, byName := range []map[string][]modelRoute{t.byName, t.unserved} {
+		for _, places := range byName {
+			slices.SortStableFunc(places, func(a, b modelRoute) int {
+				return cmp.Or(cmp.Compare(strings.ToLower(a.Machine), strings.ToLower(b.Machine)), cmp.Compare(a.Machine, b.Machine), cmp.Compare(a.Port, b.Port))
+			})
+		}
 	}
 	h.models.table.Store(t)
 	return t
@@ -122,15 +138,25 @@ func (h *handler) historyKey(id string) string {
 // machines whose agents went quiet: anywhere for a plain name, and only on
 // the machine for model@machine, whatever the machine name's case.
 func (t *modelTable) places(name string, now time.Time) []modelRoute {
+	return t.placesIn(t.byName, name, now)
+}
+
+// unservedPlaces returns where the model called name runs at now, as places
+// does, on runners Bield can't serve.
+func (t *modelTable) unservedPlaces(name string, now time.Time) []modelRoute {
+	return t.placesIn(t.unserved, name, now)
+}
+
+func (t *modelTable) placesIn(byName map[string][]modelRoute, name string, now time.Time) []modelRoute {
 	model, machine, pinned := name, "", false
-	if _, ok := t.byName[name]; !ok {
+	if _, ok := byName[name]; !ok {
 		if i := strings.LastIndexByte(name, '@'); i > 0 {
 			model, machine, pinned = name[:i], name[i+1:], true
 		}
 	}
 	var out []modelRoute
-	for _, p := range t.byName[model] {
-		if (!pinned || strings.EqualFold(p.Machine, machine)) && now.Sub(p.seenAt) <= agents.StaleAfter {
+	for _, p := range byName[model] {
+		if (!pinned || strings.EqualFold(p.Machine, machine)) && now.Sub(t.seenAt(p.Key)) <= agents.StaleAfter {
 			out = append(out, p)
 		}
 	}

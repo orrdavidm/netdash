@@ -4,14 +4,53 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 ## Unreleased
 
+What netdash adds to Bield.
+
 ### Added
 
 - **The home network**: with `BIELD_HOME_LISTEN`, `BIELD_HOME_NAME` and a Cloudflare API token, Bield is also served to devices without Tailscale, over HTTPS with a certificate from Let's Encrypt that it gets and renews itself. People sign in there with a password that `bield admin set-password` sets, and have the role they have on the tailnet. It's off by default, and nothing changes on the tailnet. See `docs/home.md`.
 - **Local network**: with `BIELD_FIREWALLA_DOMAIN` and an MSP token, Bield lists every device Firewalla sees on the local network, every minute and read-only, and matches the ones on the tailnet by the address Bield reaches them at or by name. Devices that aren't on the tailnet can raise an alert when Firewalla stops seeing them, off by default. Admins can send a Wake-on-LAN packet to an offline device, from its page, the Local network page or `bield lan wake`, and it goes in the activity log. The map on Overview shows the ones that are online and not on the tailnet, under the machines.
 
+## 0.12.1 - 2026-12-23
+
+This release makes Bield lighter. On Linux the agent no longer uses more CPU the longer it runs, the pages load faster, and the binary is a quarter smaller. It also fixes a `database is locked` error that could stop Bield at startup, and adds `bield inference` to the command line. Bield adds a few indexes to its database when it starts, which needs no action from you.
+
+### Added
+
+- `bield inference` lists the model runners and models on every machine (or one with `--device`), and the `inference` MCP tool does the same ([#227](https://github.com/manasseh-fikadu/bield/issues/227)).
+
+### Changed
+
+- A check's history opens faster, most of all over 7 days. Bield rebuilds an index in its database when it starts, which needs no action from you.
+- The `bield` binary is 14 MB smaller: 40 MB on Linux, down from 54.
+- Pages load faster, most of all over a slow connection. Bield sends its web app and longer answers of its API compressed, so a first visit to the home page downloads about 240 KB instead of 616.
+- Bield uses less CPU while nobody has the dashboard open, since it no longer prepares live updates that no one receives.
+
+### Fixed
+
+- On Linux, the agent no longer uses more CPU the longer it runs. While it read AI usage and threads, a heartbeat cost almost four times as much after four days as after a restart. The fix is in agent 1.7.1, so update the agents from the Agents page.
+- The file manager refuses to delete a system folder that is a link, such as `/bin`, `/lib` and `/sbin` on most Linux distributions, where they link to `/usr`, and `/etc`, `/tmp` and `/var` on a Mac. Before, Bield removed the link instead of refusing ([#264](https://github.com/manasseh-fikadu/bield/issues/264)).
+- Moving a file with **Replace** in the file manager no longer replaces a system folder that is a link, such as `/bin` ([#278](https://github.com/manasseh-fikadu/bield/issues/278)).
+- Bield no longer stops at startup with `database is locked` when deleting old history takes longer than 5 seconds, as it could after a reboot of the machine.
+- Deleting old history, once an hour, no longer reads whole tables, which could keep Bield from saving a check's result, a health score or a minute of metrics on a busy disk. Bield adds four indexes to its database when it starts, which needs no action from you.
+
+## 0.12.0 - 2026-12-22
+
+This release adds local inference: Bield finds the model runners on your machines, such as Ollama, and serves their models at one OpenAI-compatible address. It's off until an admin turns it on, and needs agent 1.7.0. It also adds sign-in with OpenID Connect, AI usage and threads on Windows, HTTPS with your own certificate, and the network map in another dashboard. Bield adds a table and a few columns to its database when it starts, which needs no action from you.
+
+### Added
+
+- You can sign in to the dashboard with OpenID Connect and assign admin and viewer roles by group or subject. Tailscale sign-in remains the default.
+- The Windows agent can show AI usage and live threads for Claude Code and Codex. Choose the Windows profiles to watch in `BIELD_SESSION_HOMES` and turn on **Watch** for the machine.
 - Agent 1.7.0 finds the model runners on a machine, such as Ollama, vLLM and llama.cpp's server, with their models, and on Linux the systemd units of runners that are stopped, while finding them is turned on. It reports them to Bield at most every minute, with no process arguments, keys or model files. With finding off, or with an older Bield, it asks no port anything and sends what 1.6.0 did.
-- The Windows agent finds model runners too, the same way, and `agent.ps1 -InferencePrint` shows what it would send. It has no stopped runners or Docker container names, and it has only run on made-up runners in CI.
+- The Windows agent finds model runners too, the same way, and `agent.ps1 -InferencePrint` shows what it would send. It has no stopped runners or Docker container names.
+- Set `BIELD_TLS_CERT_FILE` and `BIELD_TLS_KEY_FILE` to serve HTTPS with your own certificate on Bield's tailnet name, including on Headscale ([#235](https://github.com/manasseh-fikadu/bield/issues/235)).
+- An **Inference** page lists the model runners the agents find and their models, with whether each is loaded, its type and size, and how Bield reaches it. **Find local model runners** in Settings, Inference, turns finding them on for the whole tailnet ([#217](https://github.com/manasseh-fikadu/bield/pull/217)).
+- Bield's `/v1` is an OpenAI-compatible address for every model on the tailnet: `GET /v1/models`, and chat, completions and embeddings, streamed or not, sent on to a machine that has the model. Clients use an API token as their key, and `model@machine` picks the machine. Bield keeps no prompt or reply. [Local inference](https://manasseh-fikadu.github.io/bield/docs/inference/) has the limits ([#216](https://github.com/manasseh-fikadu/bield/pull/216), [#219](https://github.com/manasseh-fikadu/bield/pull/219)).
 - **Check for updates** in Settings, General, looks for a newer release right away, for admins, instead of waiting for the next check. Bield asks GitHub at most once a minute however often it's clicked, and not at all with **Check for new releases** off. `POST /api/update-check` does the same.
+- The machine Bield runs on can have an agent to find its model runners, while finding them is turned on. Before, Bield only let an agent there read AI usage ([#223](https://github.com/manasseh-fikadu/bield/issues/223)).
+- The **Inference** page shows Bield's OpenAI-compatible `/v1` address, with a copy button and where to get an API token for it, and how many requests Bield sent each model in the last hour and how many failed. `GET /api/inference` returns the address as `baseUrl` ([#224](https://github.com/manasseh-fikadu/bield/issues/224)).
+- Another dashboard, such as Home Assistant, can show the network map in a frame, at `/embed/map`, in a light or a dark theme. An admin lists the sites that may in Settings, General. It's off by default, and no other page can be framed. [The guide](https://manasseh-fikadu.github.io/bield/docs/pages/#the-map-in-another-dashboard) sets it up ([#221](https://github.com/manasseh-fikadu/bield/issues/221)).
 
 ### Changed
 
@@ -19,7 +58,14 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 ### Fixed
 
-- DNS checks no longer time out when Bield is its own node on the tailnet and the machine's name server is only reachable from the machine itself, such as systemd-resolved at `127.0.0.53`. Bield asks the machine's name servers directly now, not through its node.
+- On Windows a slow process owner lookup no longer holds up the agent's heartbeats. A process can appear without its user until a later heartbeat.
+- Setup's Docker and Tailscale permission hints now name `bield` (`sudo usermod -aG docker bield` and `sudo tailscale set --operator=bield`) instead of `$USER` ([#222](https://github.com/manasseh-fikadu/bield/issues/222)).
+- Adding Bield to the Home Screen on an iPad or iPhone now shows the Bield icon and name ([#247](https://github.com/manasseh-fikadu/bield/issues/247)).
+- DNS checks in embedded mode could time out even when the name server was working. Bield now sends UDP queries without a TCP length prefix.
+- Bield can list systemd units, and alert on failed ones, when the machine it runs on has a systemd older than 251, such as Ubuntu 22.04's. Before, asking about any watched or failed unit gave an error, and Bield opened a "systemd units keeps failing" alert ([#237](https://github.com/manasseh-fikadu/bield/issues/237)).
+- The Agents page shows the version of an agent on the machine Bield runs on, with buttons to update and revoke it, and the install dialog there says when the agent is reporting instead of waiting forever ([#238](https://github.com/manasseh-fikadu/bield/issues/238)).
+- The Files page opens on a machine whose home folder is `/`, such as a NAS or a chrooted SFTP server, instead of showing "Internal Error". A home folder of `/srv`, `/opt` or `/tmp` had the same problem ([#251](https://github.com/manasseh-fikadu/bield/issues/251)).
+- In Docker, Bield's log no longer points to the setup page at `http://127.0.0.1:4700`, which doesn't open from outside the container. It gives only the login link, unless you set `BIELD_SETUP_LISTEN` to publish the page ([#252](https://github.com/manasseh-fikadu/bield/issues/252)).
 
 ## 0.11.0 - 2026-12-17
 

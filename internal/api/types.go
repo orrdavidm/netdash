@@ -48,6 +48,16 @@ type Me struct {
 	// TokenRole is the role the token was made with, if the request came
 	// with one.
 	TokenRole Role `json:"tokenRole,omitempty"`
+	// Session says the caller signed in with a password on the home network,
+	// so they can sign out.
+	Session bool `json:"session,omitempty"`
+}
+
+// SignIn is the body of POST /api/session, which signs a browser on the home
+// network in.
+type SignIn struct {
+	Login    string `json:"login"`
+	Password string `json:"password"`
 }
 
 // Why a caller is anonymous, or has no role, in Me.Reason.
@@ -71,6 +81,9 @@ const (
 	// ReasonTokenMakerHasNoRole means the request came with an API token
 	// whose maker has no role in Bield now, so the token can't do anything.
 	ReasonTokenMakerHasNoRole = "token-maker-has-no-role"
+	// ReasonSignIn means the request came from the home network, where
+	// Tailscale can't name anyone, and the caller hasn't signed in.
+	ReasonSignIn = "sign-in"
 )
 
 // Role is what a signed-in caller may do in Bield.

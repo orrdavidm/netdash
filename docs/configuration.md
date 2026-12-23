@@ -33,6 +33,9 @@ A flag wins over its environment variable, and the variable wins over the defaul
 | `--releases-url` | `BIELD_RELEASES_URL` | GitHub's | The page of Bield's releases, whose `/latest` Bield asks for the latest release, as the install script does. For a mirror. |
 | `--firewalla-domain` | `BIELD_FIREWALLA_DOMAIN` | | The domain of your Firewalla MSP portal, such as `yourname.firewalla.net`, to list the devices on the [local network](lan.md). It needs a token too. |
 | `--firewalla-token-file` | `BIELD_FIREWALLA_TOKEN_FILE` | | A file that holds the MSP API's personal access token. Or set `BIELD_FIREWALLA_TOKEN` itself, which has no flag, so it never shows in the list of processes. |
+| `--home-listen` | `BIELD_HOME_LISTEN` | | An address and port on your home network to serve Bield on too, such as `192.168.1.10:443`, where people sign in with a password. See [The home network](home.md). |
+| `--home-name` | `BIELD_HOME_NAME` | | Bield's name there, in a Cloudflare zone of yours, such as `netdash.home.example.com`. |
+| `--cloudflare-token-file` | `BIELD_CLOUDFLARE_TOKEN_FILE` | | A file that holds the Cloudflare API token that gets the name's certificate. Or set `BIELD_CLOUDFLARE_TOKEN` itself, which has no flag. |
 | `--wake-addr` | `BIELD_WAKE_ADDR` | `255.255.255.255:9` | The broadcast address and port that [Wake-on-LAN](lan.md#wake-on-lan) packets go to, such as `192.168.1.255:9`. |
 | `--admins` | `BIELD_ADMINS` | none | Logins to make Bield's first admins, separated by commas, along with the owner of Bield's node. Bield reads it only while it has no admins. See [Admins and viewers](tailscale.md#admins-and-viewers). |
 | `--demo` | `BIELD_DEMO` | off | Run against a made-up tailnet. Takes `true` or `false`. See [Demo mode](demo.md). |

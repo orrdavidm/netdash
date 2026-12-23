@@ -68,7 +68,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "serve":
 		return serve(ctx, args[1:], stderr)
 	case "admin":
-		return admin(ctx, args[1:], stdout, stderr)
+		return admin(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "backup":
 		return backup(ctx, args[1:], stdout, stderr)
 	case "healthcheck":

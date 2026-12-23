@@ -43,6 +43,10 @@ type caller struct {
 	// token is the API token the request came with, if it came with one.
 	// who is nil then, since the token speaks for the caller, not Tailscale.
 	token *store.APIToken
+	// session is the ID of the session of a caller who signed in with a
+	// password on the home network, and 0 for anyone else. who is then the
+	// login they signed in as.
+	session int64
 	// level is anyone, viewers or admins. guard always sets it, so a request
 	// that skipped guard has noLevel and can't use any route.
 	level level
@@ -100,7 +104,8 @@ func callerOf(r *http.Request) caller {
 // sent it:
 //
 //   - The Host header must be one of the names of Bield's node, or the host
-//     of the Public URL an admin set, so a page that rebinds its own domain
+//     of the Public URL an admin set (on the home network, only Bield's name
+//     there), so a page that rebinds its own domain
 //     to Bield's address can't talk to Bield as the browser's device.
 //   - Requests that change things need CSRFHeader.
 //   - WebSockets must come from a page on Bield, since browsers let any page
@@ -109,6 +114,10 @@ func callerOf(r *http.Request) caller {
 // Then it asks Tailscale who is on the other end of the connection, and the
 // store what role they have. No header can change the answer, except an API
 // token (see identifyToken), which speaks for the caller instead.
+//
+// A request from the home network is checked the same way, but Tailscale isn't
+// asked: its session cookie says who sent it (see identifySession). The cookie
+// means nothing on the tailnet.
 func (h *handler) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		snap := h.opts.Snapshot()
@@ -119,14 +128,19 @@ func (h *handler) guard(next http.Handler) http.Handler {
 		}
 		self := snap.Status.Self
 		public := h.publicURL(r.Context())
-		if !h.opts.Demo && !ownHost(self, r.Host) && !publicHost(public, r.Host) {
+		home := onHomeNetwork(r)
+		switch {
+		case home && !h.homeHost(r.Host):
+			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the home network")
+			return
+		case !home && !h.opts.Demo && !ownHost(self, r.Host) && !publicHost(public, r.Host):
 			h.deny(w, r, http.StatusMisdirectedRequest, "Bield only answers to its own name on the tailnet")
 			return
 		}
 		switch {
 		case isWebSocket(r):
 			// Browsers can't add headers to a WebSocket, but they do send Origin.
-			if !sameOrigin(r) && !publicOrigin(public, r.Header.Get("Origin")) {
+			if !sameOrigin(r) && (home || !publicOrigin(public, r.Header.Get("Origin"))) {
 				h.deny(w, r, http.StatusForbidden, "WebSockets must come from Bield's own pages")
 				return
 			}
@@ -134,7 +148,12 @@ func (h *handler) guard(next http.Handler) http.Handler {
 			h.deny(w, r, http.StatusForbidden, "requests that change things need the "+CSRFHeader+" header")
 			return
 		}
-		c := h.identify(r.Context(), r.RemoteAddr, self.ID)
+		var c caller
+		if home {
+			c = h.identifySession(r)
+		} else {
+			c = h.identify(r.Context(), r.RemoteAddr, self.ID)
+		}
 		if secret := bearer(r); strings.HasPrefix(secret, store.TokenPrefix) {
 			// Any request that names a token is the token's, or refused.
 			var (
@@ -255,6 +274,16 @@ func (h *handler) tokenLevel(ctx context.Context, tok store.APIToken) (level, st
 // revoked or expired since has none. It returns an error if the store can't
 // say.
 func (h *handler) levelNow(ctx context.Context, c caller) (level, error) {
+	if c.session != 0 {
+		sess, err := h.opts.Store.Session(ctx, c.session, time.Now())
+		switch {
+		case errors.Is(err, store.ErrNoSession):
+			return anyone, nil
+		case err != nil:
+			return anyone, err
+		}
+		return h.sessionLevel(ctx, sess)
+	}
 	if c.token == nil {
 		if c.who == nil {
 			return c.level, nil

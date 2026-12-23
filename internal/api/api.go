@@ -109,6 +109,10 @@ type Options struct {
 	// https://bield.example.ts.net, which the agent sends its heartbeats to.
 	// If it's empty, it's worked out from each request.
 	AppURL string
+	// HomeName is Bield's name on the home network, such as
+	// netdash.home.example.com, or "" if it isn't served there (see
+	// OnHomeNetwork).
+	HomeName string
 	// Stopping is closed when the server starts to shut down, which ends
 	// responses that would otherwise never finish, such as GET /api/stream.
 	// If it's nil, they end only when the client goes away.
@@ -171,6 +175,8 @@ func newHandler(opts Options) *handler {
 func (h *handler) routes(rt *router) {
 	rt.read("GET /api/health", anyone, h.health)
 	rt.read("GET /api/me", anyone, h.me)
+	rt.home("POST /api/session", h.signIn)
+	rt.home("DELETE /api/session", h.signOut)
 	rt.read("GET /api/stream", viewers, h.stream)
 	rt.read("GET /api/snapshot", viewers, h.snapshot)
 
@@ -423,6 +429,7 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 		Device:   c.who.NodeName,
 		Role:     c.role(),
 		Reason:   c.reason,
+		Session:  c.session != 0,
 	})
 }
 

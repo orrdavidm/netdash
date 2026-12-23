@@ -22,6 +22,10 @@ COPY . .
 COPY --from=web /src/web/build ./web/build
 ARG VERSION=netdash
 RUN CGO_ENABLED=0 go build -tags ui -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bield ./cmd/bield
+# So Bield can serve the home network on port 443 (BIELD_HOME_LISTEN) without
+# running as root. It uses the capability for nothing else.
+RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
+    && setcap cap_net_bind_service=+ep /out/bield
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=bin /out/bield /usr/local/bin/bield

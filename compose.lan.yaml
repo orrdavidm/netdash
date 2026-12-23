@@ -15,8 +15,8 @@ services:
     image: netdash:local
     restart: unless-stopped
     # The host's network, so Wake-on-LAN packets reach the local network.
-    # Bield still only serves its app on the tailnet, and its login page on
-    # the host's 127.0.0.1:4700.
+    # Bield serves its app on the tailnet, on BIELD_HOME_LISTEN if you set it,
+    # and its login page on the host's 127.0.0.1:4700.
     network_mode: host
     environment:
       TS_AUTHKEY: ${TS_AUTHKEY:-}
@@ -27,6 +27,10 @@ services:
       # The LAN's broadcast address works better than 255.255.255.255 on a
       # machine with more than one network, such as one with Docker bridges.
       BIELD_WAKE_ADDR: ${BIELD_WAKE_ADDR:-255.255.255.255:9}
+      # The home network, for devices without Tailscale. See docs/home.md.
+      BIELD_HOME_LISTEN: ${BIELD_HOME_LISTEN:-}
+      BIELD_HOME_NAME: ${BIELD_HOME_NAME:-}
+      BIELD_CLOUDFLARE_TOKEN: ${BIELD_CLOUDFLARE_TOKEN:-}
     volumes:
       - bield-data:/data
       # The MSP token, readable only by the container's user (65532).

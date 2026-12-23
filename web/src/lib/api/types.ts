@@ -65,6 +65,19 @@ export interface Me {
    * with one.
    */
   tokenRole?: Role;
+  /**
+   * Session says the caller signed in with a password on the home network,
+   * so they can sign out.
+   */
+  session?: boolean;
+}
+/**
+ * SignIn is the body of POST /api/session, which signs a browser on the home
+ * network in.
+ */
+export interface SignIn {
+  login: string;
+  password: string;
 }
 /**
  * ReasonUnknownDevice means the request didn't come from a device that
@@ -100,9 +113,14 @@ export const ReasonRoleLookupFailed = "role-lookup-failed";
  */
 export const ReasonTokenMakerHasNoRole = "token-maker-has-no-role";
 /**
+ * ReasonSignIn means the request came from the home network, where
+ * Tailscale can't name anyone, and the caller hasn't signed in.
+ */
+export const ReasonSignIn = "sign-in";
+/**
  * Why a caller is anonymous, or has no role, in Me.Reason.
  */
-export type Reason = typeof ReasonUnknownDevice | typeof ReasonTaggedDevice | typeof ReasonNoUser | typeof ReasonBieldMachine | typeof ReasonWhoIsFailed | typeof ReasonRoleLookupFailed | typeof ReasonTokenMakerHasNoRole;
+export type Reason = typeof ReasonUnknownDevice | typeof ReasonTaggedDevice | typeof ReasonNoUser | typeof ReasonBieldMachine | typeof ReasonWhoIsFailed | typeof ReasonRoleLookupFailed | typeof ReasonTokenMakerHasNoRole | typeof ReasonSignIn;
 /**
  * Role is what a signed-in caller may do in Bield.
  */

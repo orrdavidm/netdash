@@ -3,8 +3,10 @@
 	import Bug from '@lucide/svelte/icons/bug';
 	import Code from '@lucide/svelte/icons/code';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import { page } from '$app/state';
 	import { isAdmin, roleLabel } from '#lib/access.js';
+	import { signOut } from '#lib/api/client.js';
 	import { live } from '#lib/live.svelte.js';
 	import { sourceURL } from '#lib/source.js';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -23,6 +25,16 @@
 	const me = $derived(page.data.me);
 	const name = $derived(me?.name || me?.login || 'Signed in');
 	const role = $derived(me?.role ? roleLabel(me.role) : '');
+
+	async function leave() {
+		try {
+			await signOut();
+		} catch {
+			return; // A toast says why.
+		}
+		// Everything on the page was for whoever signed out.
+		location.reload();
+	}
 </script>
 
 <Menu class="w-52" side="top" align="start">
@@ -68,6 +80,9 @@
 	<MenuSeparator />
 	<!-- The AGPL asks that everyone who uses a modified version over a network can get its source. -->
 	<MenuItem href={sourceURL} reload icon={Code}>Source code (AGPL-3.0)</MenuItem>
+	{#if me?.session}
+		<MenuItem icon={LogOut} onSelect={leave}>Sign out</MenuItem>
+	{/if}
 	{#if live.snapshot}
 		<MenuLabel>
 			<span class="font-mono text-[11px] text-fg-faint">

@@ -25,10 +25,12 @@ func TestRoutes(t *testing.T) {
 		admins
 		agentSecret
 		enrollCode
+		homeOnly
 	)
 	levels := map[string]int{
 		"anyone": anyone, "viewers": viewers, "admins": admins,
 		"agent secret": agentSecret, "enrollment code": enrollCode,
+		"home network": homeOnly,
 	}
 	type callerSpec struct {
 		name  string
@@ -87,10 +89,22 @@ func TestRoutes(t *testing.T) {
 				// A pattern without a method matches all of them.
 				path = r.Pattern
 				methods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodDelete}
-			} else if method != http.MethodGet && need != admins && need != agentSecret && need != enrollCode {
+			} else if method != http.MethodGet && need != admins && need != agentSecret && need != enrollCode && need != homeOnly {
 				t.Errorf("%s changes things, so it must be for admins, not %s", r.Pattern, r.Level)
 			}
 			target := wildcard.ReplaceAllString(path, "x")
+
+			if need == homeOnly {
+				// Whoever they are on the tailnet, it isn't there.
+				for _, c := range callers {
+					req := newRequest(t, method, target, c.from)
+					req.Header.Set(api.CSRFHeader, "1")
+					if rec := serve(h, req); rec.Code != http.StatusNotFound {
+						t.Errorf("%s from %s = %d, want 404 on the tailnet", r.Pattern, c.name, rec.Code)
+					}
+				}
+				continue
+			}
 
 			if token, ok := tokens[need]; ok {
 				// Only the token counts, whatever the caller's role, and only

@@ -111,6 +111,7 @@ bield admin list                        # the admins and viewers, and who else c
 bield admin add alice@example.com       # make alice an admin
 bield admin add-viewer bob@example.com  # make bob a viewer
 bield admin remove bob@example.com      # take bob's role away
+bield admin set-password alice@example.com  # for signing in on the home network (home.md)
 bield admin who-can-view tailnet        # let anyone on the tailnet view; "listed" (the default) undoes it
 ```
 

@@ -5,6 +5,7 @@ import {
 	ReasonNoUser,
 	ReasonRoleLookupFailed,
 	ReasonBieldMachine,
+	ReasonSignIn,
 	ReasonTaggedDevice,
 	ReasonTokenMakerHasNoRole,
 	ReasonUnknownDevice,
@@ -46,7 +47,8 @@ const reasons: Record<Reason, string> = {
 	[ReasonWhoIsFailed]: "Bield couldn't ask Tailscale who you are. Try again in a moment.",
 	[ReasonRoleLookupFailed]: "Bield couldn't look up your role. Try again in a moment.",
 	[ReasonTokenMakerHasNoRole]:
-		'This API token does nothing now, because the person who made it has no role in Bield.'
+		'This API token does nothing now, because the person who made it has no role in Bield.',
+	[ReasonSignIn]: 'Sign in to view Bield from this network.'
 };
 
 function isReason(reason: string | undefined): reason is Reason {
@@ -59,6 +61,11 @@ function isReason(reason: string | undefined): reason is Reason {
  */
 export function lookupFailed(me: Me): boolean {
 	return me.reason === ReasonWhoIsFailed || me.reason === ReasonRoleLookupFailed;
+}
+
+/** Whether the caller is on the home network, where they can sign in with a password. */
+export function canSignIn(me: Me | null | undefined): boolean {
+	return me?.reason === ReasonSignIn;
 }
 
 /** Why the caller can't view Bield, in a sentence or two, or "" if they can. */

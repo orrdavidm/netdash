@@ -128,6 +128,22 @@ type Config struct {
 	// instead.
 	FirewallaToken     string
 	FirewallaTokenFile string
+	// HomeListen is the address on the home network that Bield is served on,
+	// besides the tailnet, such as 192.168.1.10:443, or "" for none. People
+	// sign in there with a password, over HTTPS.
+	HomeListen string
+	// HomeName is Bield's name there, such as netdash.home.example.com. It
+	// has to be in a Cloudflare zone, where Bield proves that the name is
+	// yours to get a certificate for it.
+	HomeName string
+	// CloudflareToken is the API token that can edit the zone's records,
+	// from BIELD_CLOUDFLARE_TOKEN. It has no flag, for the same reason as
+	// FirewallaToken. CloudflareTokenFile names a file that holds it instead.
+	CloudflareToken     string
+	CloudflareTokenFile string
+	// ACMEDirectory is the certificate authority's address, for tests. Empty
+	// is Let's Encrypt's.
+	ACMEDirectory string
 	// WakeAddr is the broadcast address and port that Wake-on-LAN packets
 	// go to, such as 192.168.1.255:9.
 	WakeAddr string
@@ -184,6 +200,12 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 		"`file` that holds the Firewalla MSP API's personal access token, or set BIELD_FIREWALLA_TOKEN (env BIELD_FIREWALLA_TOKEN_FILE)")
 	fs.StringVar(&cfg.WakeAddr, "wake-addr", envOr(getenv, "BIELD_WAKE_ADDR", DefaultWakeAddr),
 		"broadcast `address` and port to send Wake-on-LAN packets to, such as 192.168.1.255:9 (env BIELD_WAKE_ADDR)")
+	fs.StringVar(&cfg.HomeListen, "home-listen", envOr(getenv, "BIELD_HOME_LISTEN", ""),
+		"`address` on the home network to serve Bield on too, with passwords and HTTPS, such as 192.168.1.10:443 (env BIELD_HOME_LISTEN)")
+	fs.StringVar(&cfg.HomeName, "home-name", envOr(getenv, "BIELD_HOME_NAME", ""),
+		"`name` of Bield on the home network, in a Cloudflare zone, such as netdash.home.example.com (env BIELD_HOME_NAME)")
+	fs.StringVar(&cfg.CloudflareTokenFile, "cloudflare-token-file", envOr(getenv, "BIELD_CLOUDFLARE_TOKEN_FILE", ""),
+		"`file` that holds the Cloudflare API token for the home name's certificate, or set BIELD_CLOUDFLARE_TOKEN (env BIELD_CLOUDFLARE_TOKEN_FILE)")
 	fs.StringVar(&cfg.ReleasesURL, "releases-url", envOr(getenv, "BIELD_RELEASES_URL", release.DefaultURL),
 		"`URL` of the page of Bield's releases, to look for a newer one at (env BIELD_RELEASES_URL)")
 
@@ -207,6 +229,7 @@ func Parse(args []string, getenv func(string) string, output io.Writer) (Config,
 	}
 	cfg.Admins = splitList(*admins)
 	cfg.FirewallaToken = strings.TrimSpace(getenv("BIELD_FIREWALLA_TOKEN"))
+	cfg.CloudflareToken = strings.TrimSpace(getenv("BIELD_CLOUDFLARE_TOKEN"))
 	ports, err := ParsePortRange(*editorPorts)
 	if err != nil {
 		return Config{}, fmt.Errorf("editor ports: %w", err)
@@ -231,6 +254,9 @@ func (cfg Config) validate() error {
 		return fmt.Errorf("releases URL %q isn't an http:// or https:// URL", cfg.ReleasesURL)
 	}
 	if err := cfg.validateFirewalla(); err != nil {
+		return err
+	}
+	if err := cfg.validateHome(); err != nil {
 		return err
 	}
 	if host, port, err := net.SplitHostPort(cfg.WakeAddr); err != nil || net.ParseIP(host).To4() == nil || port == "" {
@@ -274,6 +300,32 @@ func (cfg Config) validateFirewalla() error {
 		return errors.New("the Firewalla domain needs a token: set BIELD_FIREWALLA_TOKEN or --firewalla-token-file")
 	case !validDomain(cfg.FirewallaDomain):
 		return fmt.Errorf("firewalla domain %q isn't a domain name, such as example.firewalla.net", cfg.FirewallaDomain)
+	}
+	return nil
+}
+
+// validateHome checks the settings for serving Bield on the home network.
+func (cfg Config) validateHome() error {
+	if cfg.HomeListen == "" {
+		if cfg.HomeName != "" || cfg.CloudflareToken != "" || cfg.CloudflareTokenFile != "" {
+			return errors.New("the home name and the Cloudflare token need --home-listen or BIELD_HOME_LISTEN too")
+		}
+		return nil
+	}
+	_, port, err := net.SplitHostPort(cfg.HomeListen)
+	if err != nil || port == "" {
+		return fmt.Errorf("home address %q isn't an address and port, such as 192.168.1.10:443", cfg.HomeListen)
+	}
+	switch {
+	case cfg.Demo:
+		return errors.New("a demo isn't served on the home network")
+	case !validDomain(cfg.HomeName):
+		return fmt.Errorf("home name %q isn't a full name, such as netdash.home.example.com", cfg.HomeName)
+	case cfg.CloudflareToken != "" && cfg.CloudflareTokenFile != "":
+		return errors.New("set BIELD_CLOUDFLARE_TOKEN or a token file, not both")
+	case cfg.CloudflareToken == "" && cfg.CloudflareTokenFile == "":
+		return errors.New("the home network needs a Cloudflare token for its certificate: " +
+			"set BIELD_CLOUDFLARE_TOKEN or --cloudflare-token-file")
 	}
 	return nil
 }

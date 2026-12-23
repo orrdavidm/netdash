@@ -6,7 +6,8 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 ### Added
 
-- **Local network**: with `BIELD_FIREWALLA_DOMAIN` and an MSP token, Bield lists every device Firewalla sees on the local network, every minute and read-only, and matches the ones on the tailnet by the address Bield reaches them at or by name. Devices that aren't on the tailnet can raise an alert when Firewalla stops seeing them, off by default. Admins can send a Wake-on-LAN packet to an offline device, from its page, the Local network page or `bield lan wake`, and it goes in the activity log.
+- **The home network**: with `BIELD_HOME_LISTEN`, `BIELD_HOME_NAME` and a Cloudflare API token, Bield is also served to devices without Tailscale, over HTTPS with a certificate from Let's Encrypt that it gets and renews itself. People sign in there with a password that `bield admin set-password` sets, and have the role they have on the tailnet. It's off by default, and nothing changes on the tailnet. See `docs/home.md`.
+- **Local network**: with `BIELD_FIREWALLA_DOMAIN` and an MSP token, Bield lists every device Firewalla sees on the local network, every minute and read-only, and matches the ones on the tailnet by the address Bield reaches them at or by name. Devices that aren't on the tailnet can raise an alert when Firewalla stops seeing them, off by default. Admins can send a Wake-on-LAN packet to an offline device, from its page, the Local network page or `bield lan wake`, and it goes in the activity log. The map on Overview shows the ones that are online and not on the tailnet, under the machines.
 
 - Agent 1.7.0 finds the model runners on a machine, such as Ollama, vLLM and llama.cpp's server, with their models, and on Linux the systemd units of runners that are stopped, while finding them is turned on. It reports them to Bield at most every minute, with no process arguments, keys or model files. With finding off, or with an older Bield, it asks no port anything and sends what 1.6.0 did.
 - The Windows agent finds model runners too, the same way, and `agent.ps1 -InferencePrint` shows what it would send. It has no stopped runners or Docker container names, and it has only run on made-up runners in CI.
@@ -15,6 +16,10 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 ### Changed
 
 - Bield looks for a newer release every 6 hours, up from twice a day.
+
+### Fixed
+
+- DNS checks no longer time out when Bield is its own node on the tailnet and the machine's name server is only reachable from the machine itself, such as systemd-resolved at `127.0.0.53`. Bield asks the machine's name servers directly now, not through its node.
 
 ## 0.11.0 - 2026-12-17
 

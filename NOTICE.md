@@ -20,6 +20,7 @@ Section 13 of the AGPL asks that everyone who uses a modified version over a net
 
 These changes were made on 2026-12-20 (see the git history for each one):
 
+- **The home network.** A second listener for devices without Tailscale, with passwords (`internal/store/passwords.go`, `internal/api/session.go`) and an HTTPS certificate from Let's Encrypt (`internal/lancert`), described in `docs/home.md`.
 - **Local network devices from Firewalla.** A new `internal/lan` package reads the devices that a Firewalla box sees from its MSP API, with GET requests only, set up with `BIELD_FIREWALLA_DOMAIN` and a token (`internal/config`, `cmd/bield/serve.go`).
 - **Merged device list.** The snapshot has the local network's devices, matched to tailnet devices by their direct LAN address or by name, and a tailnet device links to the LAN device it is (`internal/api/lan.go`, `snapshot.go`, `types.go`).
 - **Offline alerts** for devices that are only on the local network, off by default (`internal/api/rules.go`).

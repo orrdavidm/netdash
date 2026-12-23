@@ -188,10 +188,12 @@ func failed(err error) Result {
 }
 
 // resolverLookup returns a LookupFunc that asks the name servers in
-// /etc/resolv.conf, as the old dashboard's checks did, connecting to them
-// with dial.
-func resolverLookup(dial DialFunc) LookupFunc {
-	resolver := &net.Resolver{PreferGo: true, Dial: dial}
+// /etc/resolv.conf, as the old dashboard's checks did. It connects to them
+// from the machine and not through Bield's node: they're the machine's, often
+// at a loopback or local address that the tailnet can't reach, or routes
+// elsewhere.
+func resolverLookup() LookupFunc {
+	resolver := &net.Resolver{PreferGo: true}
 	return func(ctx context.Context, host string) ([]netip.Addr, error) {
 		return resolver.LookupNetIP(ctx, "ip", host)
 	}

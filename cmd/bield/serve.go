@@ -31,6 +31,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/hostmetrics"
 	"github.com/manasseh-fikadu/bield/internal/inference"
 	"github.com/manasseh-fikadu/bield/internal/lan"
+	"github.com/manasseh-fikadu/bield/internal/lancert"
 	"github.com/manasseh-fikadu/bield/internal/notify"
 	"github.com/manasseh-fikadu/bield/internal/release"
 	"github.com/manasseh-fikadu/bield/internal/settings"
@@ -116,7 +117,9 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	if cfg.Demo {
 		world = demo.New(demo.Options{Devices: cfg.DemoDevices, Listen: cfg.DemoListen, Logger: logger})
 		defer world.Close()
-		open = func(context.Context, config.Config, *slog.Logger) (tailnet.Node, error) { return world.Node(), nil }
+		open = func(context.Context, config.Config, *slog.Logger) (tailnet.Node, error) {
+			return world.Node(), nil
+		}
 		logger.Info("running a demo, with a made-up tailnet and data that goes away when Bield stops",
 			"devices", cfg.DemoDevices, "history_days", cfg.DemoDays)
 	}
@@ -128,6 +131,15 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		}
 		// Shutting the setup server down closes it too, and closing twice is harmless.
 		defer func() { _ = setupLn.Close() }()
+	}
+
+	// So does a home address that isn't this machine's.
+	homeLn, homeCert, err := listenHome(ctx, cfg, logger)
+	if err != nil {
+		return err
+	}
+	if homeLn != nil {
+		defer func() { _ = homeLn.Close() }()
 	}
 
 	node, err := open(ctx, cfg, logger)
@@ -413,7 +425,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	wg.Go(func() { notifier.Run(ctx) })
 	wg.Go(func() { remote.Run(ctx) })
 	stopping := make(chan struct{})
-	app := srvs.start(api.New(api.Options{
+	appHandler := api.New(api.Options{
 		Version:  buildVersion(),
 		UI:       ui,
 		DevUI:    devUI,
@@ -440,12 +452,20 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		Inference: inferenceStore,
 		Wake:      wake,
 		AppURL:    res.url,
+		HomeName:  cfg.HomeName,
 		Stopping:  stopping,
 		Logger:    logger,
-	}), res.ln)
+	})
+	app := srvs.start(appHandler, res.ln)
 	// Shutdown waits for every response to finish, and live streams don't
 	// until they're told to.
 	app.RegisterOnShutdown(func() { close(stopping) })
+	if homeLn != nil {
+		wg.Go(func() { homeCert.Run(ctx) })
+		srvs.start(api.OnHomeNetwork(appHandler), homeCert.Listener(homeLn))
+		logger.Info("serving the home network too, where people sign in with a password",
+			"url", "https://"+cfg.HomeName, "address", homeLn.Addr().String())
+	}
 	if editors != nil {
 		wg.Go(func() { editors.Run(ctx) })
 	}
@@ -458,6 +478,41 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		logger.Info("shutting down")
 	}
 	return srvs.stop(ctx)
+}
+
+// listenHome opens the address on the home network that cfg names, and the
+// certificate for its name. Both are nil if cfg names none.
+func listenHome(ctx context.Context, cfg config.Config, logger *slog.Logger) (net.Listener, *lancert.Manager, error) {
+	if cfg.HomeListen == "" {
+		return nil, nil, nil
+	}
+	token := cfg.CloudflareToken
+	if cfg.CloudflareTokenFile != "" {
+		b, err := os.ReadFile(cfg.CloudflareTokenFile)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read the Cloudflare token: %w", err)
+		}
+		token = strings.TrimSpace(string(b))
+	}
+	if token == "" {
+		return nil, nil, errors.New("the Cloudflare token is empty")
+	}
+	cert, err := lancert.New(lancert.Options{
+		Name:      cfg.HomeName,
+		Dir:       filepath.Join(cfg.DataDir, "home-cert"),
+		DNS:       lancert.Cloudflare{Token: token},
+		Directory: cfg.ACMEDirectory,
+		Logger:    logger,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", cfg.HomeListen)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listen on the home network: %w", err)
+	}
+	return ln, cert, nil
 }
 
 // newLANSource returns where Bield lists the devices on the local network

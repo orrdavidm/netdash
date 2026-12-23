@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"text/tabwriter"
 	"time"
+
+	"golang.org/x/term"
 
 	"github.com/manasseh-fikadu/bield/internal/store"
 )
@@ -20,6 +25,12 @@ const adminUsage = `Usage:
   bield admin remove [--data-dir directory] <login>      Take a login's role away
   bield admin who-can-view [--data-dir directory] [tailnet|listed]
                                                          Show or set who can view Bield
+  bield admin set-password [--data-dir directory] <login>
+                                                         Set the password a login signs in with on
+                                                         the home network, from the terminal or the
+                                                         first line of standard input
+  bield admin remove-password [--data-dir directory] <login>
+                                                         Take a login's password away
 
 Admins can do everything. Viewers see the dashboard, but can't change
 anything or see logs, files or secrets. With who-can-view set to listed,
@@ -38,11 +49,14 @@ var adminArgs = map[string][2]int{
 	"add-viewer":   {1, 1},
 	"remove":       {1, 1},
 	"who-can-view": {0, 1},
+
+	"set-password":    {1, 1},
+	"remove-password": {1, 1},
 }
 
 // admin runs "bield admin", which changes the database directly, so it's the
 // way back in when no admin can sign in.
-func admin(ctx context.Context, args []string, stdout, stderr io.Writer) (err error) {
+func admin(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) (err error) {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, adminUsage)
 		return errUsage
@@ -99,6 +113,20 @@ func admin(ctx context.Context, args []string, stdout, stderr io.Writer) (err er
 			fmt.Fprintf(stdout, "%s had no role\n", login)
 		}
 		return nil
+	case "set-password":
+		return setPassword(ctx, st, fs.Arg(0), stdin, stdout, stderr)
+	case "remove-password":
+		removed, err := st.RemovePassword(ctx, fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		if !removed {
+			fmt.Fprintf(stdout, "%s had no password\n", fs.Arg(0))
+			return nil
+		}
+		fmt.Fprintf(stdout, "%s has no password now, and is signed out everywhere\n", fs.Arg(0))
+		logAccess(ctx, st, "Removed "+fs.Arg(0)+"'s password", stdout)
+		return nil
 	default: // who-can-view
 		return whoCanView(ctx, st, fs.Arg(0), stdout)
 	}
@@ -147,6 +175,59 @@ func setRole(ctx context.Context, st *store.Store, login string, role store.Role
 		fmt.Fprintf(stdout, "%s was already %s\n", login, name)
 	}
 	return nil
+}
+
+// setPassword sets login's password for the home network.
+func setPassword(ctx context.Context, st *store.Store, login string, stdin io.Reader, stdout, stderr io.Writer) error {
+	// Before asking for a password that can't be set.
+	role, err := st.OwnRole(ctx, login)
+	if err != nil {
+		return err
+	}
+	if role == "" {
+		return fmt.Errorf("%s: %w", login, store.ErrNoRole)
+	}
+	password, err := readPassword(login, stdin, stderr)
+	if err != nil {
+		return err
+	}
+	if err := st.SetPassword(ctx, login, password); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Set the password of %s, and signed them out everywhere\n", login)
+	logAccess(ctx, st, "Set "+login+"'s password", stdout)
+	return nil
+}
+
+// readPassword asks for a password twice if stdin is a terminal, without
+// showing it, and otherwise reads the first line.
+func readPassword(login string, stdin io.Reader, stderr io.Writer) (string, error) {
+	f, ok := stdin.(*os.File)
+	if !ok || !term.IsTerminal(int(f.Fd())) {
+		line, err := bufio.NewReader(io.LimitReader(stdin, store.MaxPasswordBytes+2)).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("read the password: %w", err)
+		}
+		return strings.TrimRight(line, "\r\n"), nil
+	}
+	ask := func(prompt string) (string, error) {
+		fmt.Fprint(stderr, prompt)
+		b, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		return string(b), err
+	}
+	password, err := ask(fmt.Sprintf("New password for %s (at least %d characters): ", login, store.MinPasswordRunes))
+	if err != nil {
+		return "", err
+	}
+	again, err := ask("The same again: ")
+	if err != nil {
+		return "", err
+	}
+	if password != again {
+		return "", errors.New("the two passwords differ, so nothing changed")
+	}
+	return password, nil
 }
 
 // whoCanView prints who can view Bield, or sets it to who.

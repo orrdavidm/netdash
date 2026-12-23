@@ -31,6 +31,10 @@ const (
 	// can use it if they send an enrollment code that's good for their
 	// machine. A role doesn't let anyone use it.
 	enrollCode
+	// homeOnly is the level of the routes for signing in and out with a
+	// password. Anyone can use them, but only from the home network: on the
+	// tailnet, they don't exist.
+	homeOnly
 )
 
 func (l level) String() string {
@@ -45,6 +49,8 @@ func (l level) String() string {
 		return "agent secret"
 	case enrollCode:
 		return "enrollment code"
+	case homeOnly:
+		return "home network"
 	default:
 		return "no level"
 	}
@@ -149,6 +155,15 @@ func (rt *router) enroll(pattern string, next http.HandlerFunc) {
 	rt.add(route{pattern: pattern, need: enrollCode}, next)
 }
 
+// home registers a route for signing in and out, for anyone on the home
+// network and no one on the tailnet.
+func (rt *router) home(pattern string, next http.HandlerFunc) {
+	if !strings.Contains(pattern, " ") {
+		panic("api: home route " + pattern + " needs a method")
+	}
+	rt.add(route{pattern: pattern, need: homeOnly}, next)
+}
+
 // anyMethod registers a pattern without a method, such as "/" for the web UI,
 // for callers at level need or above. Anything but a GET, HEAD or OPTIONS
 // needs an admin.
@@ -186,6 +201,14 @@ func (h *handler) allow(r route, next http.Handler) http.Handler {
 					w.Header().Set("WWW-Authenticate", "Bearer")
 				}
 				h.deny(w, req, status, msg)
+				return
+			}
+			next.ServeHTTP(w, req)
+			return
+		}
+		if r.need == homeOnly {
+			if !onHomeNetwork(req) {
+				h.deny(w, req, http.StatusNotFound, "not found")
 				return
 			}
 			next.ServeHTTP(w, req)
@@ -303,7 +326,10 @@ func denial(c caller, need level, method string) string {
 	default:
 		msg = "only Bield's admins can do this"
 	}
-	if c.who == nil {
+	switch {
+	case c.reason == ReasonSignIn:
+		msg += ", so sign in first"
+	case c.who == nil:
 		msg += ", and Tailscale didn't say who you are"
 	}
 	return msg

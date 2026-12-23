@@ -49,7 +49,7 @@ type Options struct {
 	// Required.
 	Dial DialFunc
 	// Lookup resolves the host names of DNS checks. Nil asks the name
-	// servers in /etc/resolv.conf, through Dial.
+	// servers in /etc/resolv.conf, from the machine Bield runs on.
 	Lookup LookupFunc
 	// Logger receives errors and checks that start or stop failing. Nil
 	// discards them.
@@ -142,7 +142,7 @@ func NewRunner(st *store.Store, opts Options) *Runner {
 		pings:   map[string]*pinged{},
 	}
 	if r.probe.lookup == nil {
-		r.probe.lookup = resolverLookup(opts.Dial)
+		r.probe.lookup = resolverLookup()
 	}
 	if r.log == nil {
 		r.log = slog.New(slog.DiscardHandler)

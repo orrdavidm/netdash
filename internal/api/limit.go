@@ -82,17 +82,30 @@ const (
 	enrollBurst    = 20
 	heartbeatRate  = 2.0
 	heartbeatBurst = 20
+
+	// Someone who mistypes their password gets a few tries at once, and
+	// then one every 10 seconds.
+	signInRate     = 0.1
+	signInBurst    = 5
+	signInAllRate  = 0.5
+	signInAllBurst = 20
 )
 
 // limits holds the limiters of the routes that machines call.
 type limits struct {
 	enroll, agent *limiter
+	// signIn is for signing in with a password from one address, and
+	// signInAll for all of the home network together.
+	signIn, signInAll *limiter
 }
 
 func newLimits() limits {
 	return limits{
 		enroll: newLimiter(enrollRate, enrollBurst),
 		agent:  newLimiter(heartbeatRate, heartbeatBurst),
+
+		signIn:    newLimiter(signInRate, signInBurst),
+		signInAll: newLimiter(signInAllRate, signInAllBurst),
 	}
 }
 

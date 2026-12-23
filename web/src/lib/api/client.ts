@@ -144,6 +144,16 @@ export function getMe(fetcher?: Fetch): Promise<Me> {
 	return request('GET', 'me', undefined, fetcher);
 }
 
+/** Signs this browser in with a password, which only works on the home network. */
+export function signIn(login: string, password: string): Promise<void> {
+	return request('POST', 'session', { login, password });
+}
+
+/** Ends this browser's session on the home network. */
+export function signOut(): Promise<void> {
+	return mutate('DELETE', 'session');
+}
+
 /** How far back a device's history goes. */
 export type HistoryRange = '1h' | '6h' | '24h' | '7d' | '30d' | '90d';
 

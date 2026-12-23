@@ -104,6 +104,8 @@ var retention = []struct {
 	{"coding_tools", fixed(30 * 24 * time.Hour), "DELETE FROM coding_tools WHERE at < ?", nil},
 	// An enrollment code goes once it expires.
 	{"enrollment_codes", fixed(0), "DELETE FROM enrollment_codes WHERE expires_at < ?", nil},
+	// So does a browser that signed in with a password.
+	{"sessions", fixed(0), "DELETE FROM sessions WHERE expires_at < ?", nil},
 }
 
 // maintain sums up history into buckets now and then every rollupEvery, and

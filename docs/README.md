@@ -28,6 +28,7 @@ Start with the [README](../README.md) for what Bield is and a two-minute quickst
 | [Notifications](notifications.md) | ntfy, Telegram, email, Discord, Slack and webhooks, and when they fire |
 | [Settings](settings.md) | Every setting on the Settings page, with defaults and limits |
 | [The local network](lan.md) | Every device Firewalla sees, matched to the tailnet's, offline alerts and Wake-on-LAN |
+| [The home network](home.md) | Bield for devices without Tailscale, with a password and HTTPS |
 
 ## Run it
 

@@ -27,7 +27,7 @@ func TestDemoRefusals(t *testing.T) {
 	}
 	for _, r := range routes {
 		method, path, ok := strings.Cut(r.Pattern, " ")
-		if !ok || r.Level == "agent secret" || r.Level == "enrollment code" {
+		if !ok || r.Level == "agent secret" || r.Level == "enrollment code" || r.Level == "home network" {
 			continue
 		}
 		req := newRequest(t, method, wildcard.ReplaceAllString(path, "x"), laptopIP)

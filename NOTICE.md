@@ -23,6 +23,7 @@ These changes were made since 2026-12-20 (see the git history for each one):
 - **The home network.** A second listener for devices without Tailscale, with passwords (`internal/store/passwords.go`, `internal/api/session.go`), database migrations of its own (`internal/store/netdash`) and an HTTPS certificate from Let's Encrypt (`internal/lancert`), described in `docs/home.md`.
 - **Local network devices from Firewalla.** A new `internal/lan` package reads the devices that a Firewalla box sees from its MSP API, with GET requests only, set up with `BIELD_FIREWALLA_DOMAIN` and a token (`internal/config`, `cmd/bield/serve.go`).
 - **Merged device list.** The snapshot has the local network's devices, matched to tailnet devices by their direct LAN address or by name, and a tailnet device links to the LAN device it is (`internal/api/lan.go`, `snapshot.go`, `types.go`).
+- **Agents without Tailscale**, which report over the home network (`internal/api/lanagent.go`, `internal/store/enrollment.go`, `web/src/routes/devices/lan/[mac]`).
 - **Offline alerts** for devices that are only on the local network, off by default (`internal/api/rules.go`).
 - **Wake-on-LAN** for admins, through `POST /api/lan/{mac}/wake`, the app and `bield lan wake`, logged in the activity log (`internal/lan/wake.go`, `internal/api/lan.go`, `internal/cli/lan.go`).
 - **Web app**: a Local network page, Wake buttons, LAN settings, and the source link above (`web/src/routes/devices/lan`, `web/src/lib/lan`).

@@ -853,6 +853,18 @@ export interface LANDevice {
    */
   deviceId?: string;
   /**
+   * StatusReason says why it needs attention, such as "Disk 91% full", if
+   * its agent says it does.
+   */
+  statusReason?: string;
+  /**
+   * Agent is its agent, if one enrolled over the home network, and Metrics
+   * and Info are what that reported.
+   */
+  agent?: Agent;
+  metrics?: Metrics;
+  info?: DeviceInfo;
+  /**
    * Settings are what admins set for it in Bield.
    */
   settings: LANSettings;
@@ -986,6 +998,11 @@ export interface Hub {
    * Firewalla, so the app shows them.
    */
   lan: boolean;
+  /**
+   * LANAgents is whether the agent can run on those devices too, and report
+   * over the home network, which Bield has to be served on.
+   */
+  lanAgents: boolean;
   /**
    * Update is a newer release of Bield than the one running, if Bield
    * found one. It's nil if admins turned the check off.
@@ -1342,6 +1359,10 @@ export interface Agent {
    * with.
    */
   enrolledBy?: string;
+  /**
+   * LAN reports whether it reports over the home network, not the tailnet.
+   */
+  lan?: boolean;
 }
 /**
  * Status is the state of something Bield watches, such as a device.

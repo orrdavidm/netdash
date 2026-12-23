@@ -5,14 +5,17 @@
 	which also updates it, and it's the one for its OS. Without one, the
 	dialog shows the command for macOS and Linux and the one for Windows,
 	which share the code. If Bield can log in to the device over SSH, the
-	dialog offers to run the install there. Only admins can make one.
+	dialog offers to run the install there. With `lan`, or once an admin
+	switches a tailnet device to it, the command is for a device on the local
+	network, and its agent reports over the home network. Only admins can
+	make one.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { resolve } from '$app/paths';
-	import { installAgentOverSSH, newAgentCode } from '#lib/api/client.js';
-	import type { AgentCode, AgentRun, Device } from '#lib/api/types.js';
+	import { installAgentOverSSH, newAgentCode, newLANAgentCode } from '#lib/api/client.js';
+	import type { AgentCode, AgentRun, Device, LANDevice } from '#lib/api/types.js';
 	import { timeOfDay } from '#lib/format.js';
 	import { live } from '#lib/live.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
@@ -25,6 +28,8 @@
 	interface Props {
 		/** The device to install the agent on, if it's known. */
 		device?: Device;
+		/** The device on the local network to install the agent on. */
+		lan?: LANDevice;
 		label?: string;
 		variant?: ButtonVariant;
 		size?: ButtonSize;
@@ -39,6 +44,7 @@
 
 	let {
 		device,
+		lan,
 		label = 'Add agent',
 		variant = 'secondary',
 		size = 'sm',
@@ -52,11 +58,15 @@
 	/** What the install over SSH printed, once it ended. */
 	let ran = $state<AgentRun | null>(null);
 	let installing = $state(false);
+	/** The command is for the home network, for a tailnet device that can't open the hub's name. */
+	let viaHome = $state(false);
 	/** Counts the codes asked for, so an answer that comes late is dropped. */
 	let asked = 0;
 
 	// Bield can run the install on a device it's logged in to.
-	const overSSH = $derived(device?.ssh?.state === 'ok' ? device.ssh : null);
+	const overSSH = $derived(device?.ssh?.state === 'ok' && !viaHome ? device.ssh : null);
+	/** Whether the device can report over the home network in place of the tailnet. */
+	const homeToo = $derived(!!device?.lan && !!live.snapshot?.hub.lanAgents);
 
 	async function installOverSSH() {
 		if (!device) {
@@ -77,14 +87,16 @@
 		}
 	}
 
-	async function start() {
+	async function start(home = false) {
 		open = true;
+		viaHome = home;
 		code = null;
 		error = null;
 		ran = null;
 		const n = ++asked;
 		try {
-			const c = await newAgentCode();
+			const mac = lan?.mac ?? (home ? device?.lan?.mac : undefined);
+			const c = await (mac ? newLANAgentCode(mac) : newAgentCode());
 			if (n === asked) {
 				code = c;
 			}
@@ -96,6 +108,9 @@
 	}
 
 	const title = $derived.by(() => {
+		if (lan) {
+			return lan.agent ? `Enroll ${lan.name}'s agent again` : `Add the agent to ${lan.name}`;
+		}
 		if (!device) {
 			return 'Add an agent';
 		}
@@ -115,7 +130,7 @@
 			: shown === 'unix'
 				? `Run this on ${device?.name}, on macOS or Linux. ` +
 					'It installs the agent for the user who runs it, without root.'
-				: 'Run one of these on the machine to add. On macOS and Linux, it installs the agent for the ' +
+				: `Run one of these on ${lan?.name ?? 'the machine to add'}. On macOS and Linux, it installs the agent for the ` +
 					'user who runs it, without root. On Windows, it needs PowerShell as administrator.'
 	);
 
@@ -128,7 +143,11 @@
 	 * was, since the machine Bield runs on can show up as two devices.
 	 */
 	const enrolled = $derived.by(() => {
-		const isNew = (d: Device) => !!d.agent?.enrolledAt && Date.parse(d.agent.enrolledAt) >= madeAt;
+		const isNew = (d: Device | LANDevice) =>
+			!!d.agent?.enrolledAt && Date.parse(d.agent.enrolledAt) >= madeAt;
+		if (lan) {
+			return live.snapshot?.lan.find((d) => d.id === lan.id && isNew(d));
+		}
 		const devices = live.snapshot?.devices ?? [];
 		return devices.find((d) => d.id === device?.id && isNew(d)) ?? devices.find(isNew);
 	});
@@ -137,7 +156,7 @@
 	);
 </script>
 
-<Button {variant} {size} {icon} class={className} onclick={start}>{label}</Button>
+<Button {variant} {size} {icon} class={className} onclick={() => start()}>{label}</Button>
 
 {#snippet spinner()}
 	<span
@@ -186,18 +205,38 @@
 			<CodeLine command={shown === 'windows' ? code.windowsInstallCommand : code.installCommand} />
 		{/if}
 		<p class="mt-2 text-[12px] text-fg-subtle">
-			It works on one machine until {timeOfDay(code.expiresAt)}. If the install fails, fix what it
-			says and run it again on the same machine.
-			{#if device?.agent}
+			{#if lan || viaHome}
+				It only works on {lan?.name ?? device?.name}, at the address Firewalla sees it at, until
+				{timeOfDay(code.expiresAt)}. The agent reports over the home network, so it doesn't need
+				Tailscale.
+			{:else}
+				It works on one machine until {timeOfDay(code.expiresAt)}.
+			{/if}
+			If the install fails, fix what it says and run it again on the same machine.
+			{#if device?.agent || lan?.agent}
 				The agent gets a new secret, and its old one stops working.
 			{/if}
 		</p>
+		{#if homeToo}
+			<p class="mt-2 text-[12px] text-fg-subtle">
+				{viaHome ? 'Prefer the tailnet?' : `Can't ${device?.name} open the address in it?`}
+				<button
+					type="button"
+					class="text-fg-muted underline decoration-line-heavy underline-offset-4 hover:text-fg"
+					onclick={() => start(!viaHome)}
+				>
+					{viaHome ? 'Use the tailnet address' : 'Use the home network address'}
+				</button>
+			</p>
+		{/if}
 		<div class="mt-4 flex items-center gap-2 text-[13px]" role="status">
 			{#if enrolled && reporting}
 				<CircleCheck class="size-4 text-lamp" />
 				<span class="text-fg">
 					<a
-						href={resolve('/devices/[id]', { id: enrolled.id })}
+						href={lan
+							? resolve('/devices/lan/[mac]', { mac: lan.mac })
+							: resolve('/devices/[id]', { id: enrolled.id })}
 						class="font-medium underline decoration-line-heavy underline-offset-4"
 					>
 						{enrolled.name}
@@ -210,7 +249,7 @@
 				</span>
 			{:else if expired}
 				<span class="text-fg-muted">This command expired.</span>
-				<Button size="xs" onclick={start}>Make a new command</Button>
+				<Button size="xs" onclick={() => start(viaHome)}>Make a new command</Button>
 			{:else}
 				{@render spinner()}
 				<span class="text-fg-muted">Waiting for a machine to enroll…</span>

@@ -70,6 +70,8 @@ type sources struct {
 	// lan is what Bield read of the devices on the local network, or nil if
 	// it doesn't read them.
 	lan *lan.Reading
+	// lanAgents says that agents can report over the home network.
+	lanAgents bool
 }
 
 // A machine is a device that Bield measures, once for each machine. The
@@ -114,7 +116,11 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 		out.Collectors = append(out.Collectors, newCollector("systemd units", r.At, r.Err))
 	}
 	out.Alerts, out.Containers, out.Units, out.LAN = []Alert{}, []Container{}, []Unit{}, []LANDevice{}
-	var links map[string]LANLink
+	var (
+		links map[string]LANLink
+		// machines are the ones Bield measures, or an agent does.
+		machines []machine
+	)
 	if r := src.lan; r != nil {
 		out.Hub.LAN = true
 		out.Collectors = append(out.Collectors, newCollector(lanCollector, r.At, r.Err))
@@ -125,13 +131,15 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 			peers = append([]tailnet.Device{s.Status.Self}, s.Status.Peers...)
 		}
 		out.LAN, links = newLAN(*r, peers, src.settings)
+		out.Hub.LANAgents = src.lanAgents
+		machines = measureLAN(out.LAN, src, now)
 	}
 
 	st := s.Status
 	if st == nil {
 		out.Checks = newChecks(src, nil)
 		out.Health = newHealthScore(out.Checks)
-		return out, nil
+		return out, machines
 	}
 	out.Hub.DNSName, out.Hub.Tailnet, out.Hub.ControlURL = st.Self.DNSName, st.Tailnet, st.ControlURL
 	devices := append([]tailnet.Device{st.Self}, st.Peers...)
@@ -148,7 +156,6 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 	// In embedded mode, the machine Bield runs on is a peer too, and is the
 	// node that the Docker pages list, since it's named for the machine.
 	hostNode := slices.ContainsFunc(st.Peers, func(d tailnet.Device) bool { return d.SameMachine })
-	var machines []machine
 	for i, d := range devices {
 		dev := deviceInput{
 			device: d, self: i == 0, settings: src.settings[d.ID], directAt: src.directAt[d.ID],
@@ -167,12 +174,17 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 		if e, ok := enrolled[id]; ok {
 			dev.enrollment = &e
 		}
+		l, onLAN := links[d.ID]
+		overLAN := onLAN && dev.lanAgent(src, l.ID)
 		device, m := newDevice(s, dev, now)
+		if overLAN {
+			device.Agent.LAN = true
+		}
 		if src.ssh != nil && ssh.Supported(d, dev.self) {
 			device.SSH = newDeviceSSH(d, dev.self, st.Self, src.ssh)
 		}
 		device.Docker = hasDocker(d, dev.self, hostNode, src)
-		if l, ok := links[d.ID]; ok {
+		if onLAN {
 			device.LAN = &l
 		}
 		out.Devices = append(out.Devices, device)

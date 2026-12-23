@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,6 +107,13 @@ func (d *Demo) seedPeople(ctx context.Context, st *store.Store) error {
 // seedAccess enrolls the agents and sets up SSH access, as an admin did a
 // while ago.
 func (d *Demo) seedAccess(ctx context.Context, st *store.Store) error {
+	code, _, err := st.NewLANEnrollmentCode(ctx, d.mediaBox.id, alex, time.Now())
+	if err != nil {
+		return err
+	}
+	if _, _, err := st.Enroll(ctx, code, d.mediaBox.id, d.start.Add(-9*24*time.Hour)); err != nil {
+		return err
+	}
 	for i, m := range d.machines {
 		if m.agent {
 			at := d.start.Add(-time.Duration(3+i*7) * 24 * time.Hour)
@@ -258,7 +266,7 @@ func (d *Demo) seedMetrics(ctx context.Context, st *store.Store, span time.Durat
 		return err
 	}
 	for t := d.start.Add(-min(span, store.RawKeep)).Truncate(metricsEvery); t.Before(d.start); t = t.Add(metricsEvery) {
-		for _, m := range d.machines {
+		for _, m := range d.measured() {
 			if !d.reportsAt(m, t) {
 				continue
 			}
@@ -276,7 +284,7 @@ func (d *Demo) seedMetrics(ctx context.Context, st *store.Store, span time.Durat
 
 	var buckets []store.MetricsRollup
 	err := d.eachBucket(span, func(step time.Duration, at time.Time) error {
-		for _, m := range d.machines {
+		for _, m := range d.measured() {
 			if d.reportsAt(m, at) && d.reportsAt(m, at.Add(step)) {
 				buckets = append(buckets, d.metricsBucket(m, step, at))
 			}
@@ -478,7 +486,7 @@ func (d *Demo) seedUsage(ctx context.Context, st *store.Store, span time.Duratio
 		return usageEvery
 	}
 	for t := d.start.Add(-span).Truncate(usageOlderEvery); t.Before(d.start); t = t.Add(step(t)) {
-		for _, m := range d.machines[:min(usageMachines, len(d.machines))] {
+		for _, m := range append(slices.Clone(d.machines[:min(usageMachines, len(d.machines))]), d.mediaBox) {
 			if !d.reportsAt(m, t) || len(m.workloads) == 0 {
 				continue
 			}

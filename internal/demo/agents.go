@@ -41,7 +41,7 @@ type counters struct {
 func (d *Demo) Report(ctx context.Context, s Sinks) {
 	var wg sync.WaitGroup
 	wg.Go(func() { d.reportHub(ctx, s) })
-	for _, m := range d.machines[1:] {
+	for _, m := range d.measured()[1:] {
 		if !m.agent {
 			continue
 		}

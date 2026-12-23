@@ -16,7 +16,8 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	interface Props {
-		device: Device;
+		/** The device. One on the local network has no pings, like the hub itself. */
+		device: Pick<Device, 'id' | 'measuredBy' | 'self'>;
 		range: HistoryRange;
 		/**
 		 * Makes the CPU and memory chart clickable. It's called with the

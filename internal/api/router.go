@@ -220,7 +220,19 @@ func (h *handler) allow(r route, next http.Handler) http.Handler {
 			if h.tooMany(w, req, limit) {
 				return
 			}
-			if status, msg := h.checkMachine(req, r.need); status != 0 {
+			var (
+				status int
+				msg    string
+			)
+			if onHomeNetwork(req) {
+				var c caller
+				if c, status, msg = h.lanAgentCaller(req, r.pattern, r.need); status == 0 {
+					req = req.WithContext(context.WithValue(req.Context(), callerKey{}, c))
+				}
+			} else {
+				status, msg = h.checkMachine(req, r.need)
+			}
+			if status != 0 {
 				if status == http.StatusUnauthorized {
 					w.Header().Set("WWW-Authenticate", "Bearer")
 				}

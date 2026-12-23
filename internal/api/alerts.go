@@ -274,5 +274,8 @@ func (h *handler) deviceName(r *http.Request, id string) string {
 			return d.Name
 		}
 	}
+	if d, ok := h.lanDeviceByID(r, id); ok {
+		return d.Name
+	}
 	return id
 }

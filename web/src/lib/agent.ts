@@ -1,6 +1,6 @@
 // What a device's agent is doing, for the Agents page.
 
-import type { Device } from './api/types.js';
+import type { Device, LANDevice } from './api/types.js';
 import { ago } from './format.js';
 import type { Status } from './status.js';
 
@@ -55,4 +55,21 @@ export function agentState(d: Device, now: number): AgentState {
 		return { label: 'Update available', status: 'attention', detail };
 	}
 	return { label: 'Reporting', status: 'online', detail };
+}
+
+/** Where the agent of a device on the local network is at. The device has one. */
+export function lanAgentState(d: LANDevice): AgentState {
+	const a = d.agent;
+	if (!a?.lastSeen) {
+		return { label: 'Waiting for a heartbeat', status: 'unknown' };
+	}
+	if (!d.online) {
+		return { label: 'Offline', status: 'unknown' };
+	}
+	if (a.stale) {
+		return { label: 'Stopped reporting', status: 'attention' };
+	}
+	return a.outdated
+		? { label: 'Update available', status: 'attention' }
+		: { label: 'Reporting', status: 'online' };
 }

@@ -59,6 +59,6 @@ Bield only ever sends GET requests with the token, but the token itself can do m
 
 ## What it doesn't do
 
-- It doesn't measure LAN devices: metrics, Docker, terminals and files still need the device on the tailnet, with the agent or SSH. Put a Linux machine on the tailnet to get those.
+- It measures only the LAN devices that run [the agent](home.md#agents-without-tailscale), which needs the home network turned on. Terminals, files and Docker still need the device on the tailnet, with SSH.
 - It doesn't scan the network itself. A device Firewalla doesn't see isn't listed.
 - It doesn't change anything on the Firewalla.

@@ -548,6 +548,18 @@ func (c *Client) SetLANSettings(ctx context.Context, mac string, in api.SetLANSe
 	return s, c.do(ctx, http.MethodPut, lanPath(mac, "/settings"), nil, in, &s)
 }
 
+// NewLANEnrollmentCode makes the commands that install the agent on a device
+// of the local network, over the home network.
+func (c *Client) NewLANEnrollmentCode(ctx context.Context, mac string) (code api.AgentCode, err error) {
+	return code, c.do(ctx, http.MethodPost, lanPath(mac, "/agent/codes"), nil, nil, &code)
+}
+
+// RevokeLANAgent revokes the agent of a device on the local network, and
+// forgets what it reported.
+func (c *Client) RevokeLANAgent(ctx context.Context, mac string) error {
+	return c.do(ctx, http.MethodDelete, lanPath(mac, "/agent"), nil, nil, nil)
+}
+
 // WakeLAN sends a Wake-on-LAN packet to a device on the local network.
 func (c *Client) WakeLAN(ctx context.Context, mac string) error {
 	return c.do(ctx, http.MethodPost, lanPath(mac, "/wake"), nil, nil, nil)

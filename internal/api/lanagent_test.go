@@ -19,6 +19,7 @@ import (
 	"github.com/manasseh-fikadu/bield/internal/alerts"
 	"github.com/manasseh-fikadu/bield/internal/api"
 	"github.com/manasseh-fikadu/bield/internal/lan"
+	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
 )
 
@@ -402,5 +403,41 @@ func TestLANAgent_script(t *testing.T) {
 	}
 	if e, err := opts.Store.Enrollments(t.Context()); err != nil || len(e) != 0 {
 		t.Errorf("enrollments after uninstalling = %v, %v, want none", e, err)
+	}
+}
+
+// An admin on the home network who installs the agent on a tailnet machine
+// gets a command with the tailnet address, since its code works nowhere else.
+func TestTailnetCommand_fromHome(t *testing.T) {
+	t.Parallel()
+	for _, public := range []string{"", homeURL} {
+		opts := withStore(t, testTailnet(), testStore(t), api.Options{AppURL: "https://" + bieldHost, HomeName: homeName, HomeURL: homeURL})
+		if public != "" {
+			if _, _, err := opts.Settings.Update(t.Context(), func(s *settings.Settings) error {
+				s.General.PublicURL = public
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		app := api.New(opts)
+		home := api.OnHomeNetwork(app)
+		if err := opts.Store.SetPassword(t.Context(), alice, password); err != nil {
+			t.Fatal(err)
+		}
+		rec := serve(home, homeRequest(t, http.MethodPost, "/api/agent/codes", "", signIn(t, home, alice)))
+		var c api.AgentCode
+		if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("POST codes at home = %d %s", rec.Code, rec.Body)
+		}
+		code, ok := strings.CutPrefix(c.InstallCommand, "curl -fsSL https://"+bieldHost+"/api/agent/install/")
+		if !ok || !strings.Contains(c.WindowsInstallCommand, "https://"+bieldHost+"/") {
+			t.Fatalf("public URL %q: commands = %q, %q, want the tailnet address", public, c.InstallCommand, c.WindowsInstallCommand)
+		}
+		// The same code at home says what to do instead.
+		code = strings.TrimSuffix(code, " | bash")
+		if rec := atHome(t, home, http.MethodGet, "/api/agent/install/"+code, lanServer.IP, "", ""); !strings.Contains(rec.Body.String(), "only works over Tailscale") {
+			t.Errorf("the script at home = %s", rec.Body)
+		}
 	}
 }

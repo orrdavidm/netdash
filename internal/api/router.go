@@ -344,6 +344,9 @@ func (h *handler) codeDenial(err error) (int, string) {
 	case errors.Is(err, store.ErrUnknownCode):
 		return http.StatusUnauthorized, "Bield doesn't know the code in this install command: it expired a while ago, " +
 			"or an admin revoked the agent it enrolled; " + next
+	case errors.Is(err, store.ErrTailnetCode):
+		return http.StatusUnauthorized, "this install command only works over Tailscale, and it reached Bield over the home network; " +
+			"in the window you copied it from, choose Use the home network address, or make one for this machine on Bield's Local network page"
 	case errors.Is(err, store.ErrCodeExpired):
 		return http.StatusUnauthorized, "this install command expired, since each one works for an hour; " + next
 	case errors.Is(err, store.ErrCodeUsed):

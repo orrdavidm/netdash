@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -118,7 +119,7 @@ func (h *handler) newEnrollmentCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logAction(r, EventKindAgent, "", "Made an install command for the agent")
-	base := h.appURL(r)
+	base := h.tailnetURL(r)
 	h.writeJSON(w, r, http.StatusCreated, AgentCode{
 		InstallCommand:        "curl -fsSL " + shellWord(base+"/api/agent/install/"+code) + " | bash",
 		WindowsInstallCommand: agent.WindowsCommand(base + "/api/agent/windows/install/" + code),
@@ -227,7 +228,7 @@ func (h *handler) onWindows(d tailnet.Device) bool {
 // runOnDevice downloads the script at path from Bield on d, and runs it,
 // over SSH, in PowerShell on Windows. what is "install" or "uninstall".
 func (h *handler) runOnDevice(w http.ResponseWriter, r *http.Request, d tailnet.Device, what, path string) {
-	base := h.appURL(r)
+	base := h.tailnetURL(r)
 	ctx, cancel := context.WithTimeout(r.Context(), remoteTimeout)
 	defer cancel()
 	var (
@@ -500,15 +501,22 @@ func (h *handler) nodesOf(id string) []string {
 	return ids
 }
 
-// appURL returns where the app is, without a trailing slash: the public URL
-// if an admin set one, else where Bield listens on the tailnet. On the home
-// network it's always the address there, since a machine there may reach no
-// other.
+// appURL returns where the app is for whoever sent r, without a trailing
+// slash: on the home network, the address there, since a machine there may
+// reach no other, and else tailnetURL.
 func (h *handler) appURL(r *http.Request) string {
 	if onHomeNetwork(r) {
 		return h.opts.HomeURL
 	}
-	if u := h.opts.Settings.Get(r.Context()).General.PublicURL; u != "" {
+	return h.tailnetURL(r)
+}
+
+// tailnetURL returns where the app is on the tailnet, without a trailing
+// slash: the public URL if an admin set one, else where Bield listens. It's
+// what a tailnet machine's agent has to use, even if the admin who installs it
+// is on the home network, where its code and secret don't work.
+func (h *handler) tailnetURL(r *http.Request) string {
+	if u := h.opts.Settings.Get(r.Context()).General.PublicURL; u != "" && !h.isHomeURL(u) {
 		return u
 	}
 	if h.opts.AppURL != "" {
@@ -520,6 +528,12 @@ func (h *handler) appURL(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
+}
+
+// isHomeURL reports whether u is on Bield's name on the home network.
+func (h *handler) isHomeURL(u string) bool {
+	parsed, err := url.Parse(u)
+	return err == nil && h.opts.HomeName != "" && strings.EqualFold(parsed.Hostname(), h.opts.HomeName)
 }
 
 var plainWord = regexp.MustCompile(`^[\w@%+=:,./-]+$`)

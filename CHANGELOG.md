@@ -17,6 +17,10 @@ What changed in each release of Bield, newest first. The [changelog page](https:
 
 - Bield looks for a newer release every 6 hours, up from twice a day.
 
+### Fixed
+
+- DNS checks no longer time out when Bield is its own node on the tailnet and the machine's name server is only reachable from the machine itself, such as systemd-resolved at `127.0.0.53`. Bield asks the machine's name servers directly now, not through its node.
+
 ## 0.11.0 - 2026-12-17
 
 This release adds Threads: the live sessions of Claude Code, Codex, OpenCode and Pi on your machines, which of them wait on you, an alert when one does, and Stop and Open for admins. It needs agent 1.6.0 with **Watch** on, on Linux or macOS; Windows machines have no threads. Threads hasn't been tried on macOS or with macOS's bash 3.2, nor with real Codex, OpenCode or Pi sessions: the agent has only read made-up test files (`agent/testdata/threads`). The database is unchanged.

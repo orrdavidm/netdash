@@ -1,0 +1,12 @@
+# Secrets, which no layer of an image should hold.
+.env
+.env.*
+!.env.*.example
+firewalla-token
+
+# What the build makes itself, or doesn't use.
+.git
+**/node_modules
+web/build
+web/.svelte-kit
+site

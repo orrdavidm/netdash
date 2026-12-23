@@ -293,7 +293,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: .github/scripts/check-signoff.sh "$BASE_SHA" "$HEAD_SHA"
+        run: |
+          git fetch --quiet --no-tags https://github.com/manasseh-fikadu/bield main
+          .github/scripts/check-signoff.sh "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse FETCH_HEAD)"
 
   # The one check that branch protection requires, so jobs can be added or renamed
   # without changing the rule. A failed job makes the jobs that need it skip, and

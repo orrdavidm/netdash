@@ -3,7 +3,9 @@
 	other machine under it, nearest first, with one trunk down the middle. A
 	solid line is a direct connection, a dashed one goes through a relay, and a
 	dotted one isn't observed. Lines are grey unless something's wrong. Pointing
-	at a card lights the line from the hub to it. On a phone, the map is a list.
+	at a card lights the line from the hub to it. The local network's devices
+	that aren't machines hang under them, if Bield reads it. On a phone, the map
+	is a list.
 -->
 <script lang="ts" module>
 	/** The map draws itself in once each time the app loads, not each time it's opened. */
@@ -12,10 +14,11 @@
 
 <script lang="ts">
 	import Globe from '@lucide/svelte/icons/globe';
+	import Network from '@lucide/svelte/icons/network';
 	import Radio from '@lucide/svelte/icons/radio';
 	import { resolve } from '$app/paths';
 	import { alertedDevices, quietlyOffline } from '#lib/alerts.js';
-	import type { Device, Snapshot, Status } from '#lib/api/types.js';
+	import type { Device, LANDevice, Snapshot, Status } from '#lib/api/types.js';
 	import { limitsOf } from '#lib/device.js';
 	import { duration, latency, ratio, rateShort } from '#lib/format.js';
 	import Logo from '#lib/shell/Logo.svelte';
@@ -28,9 +31,11 @@
 		uplinkStatus
 	} from '#lib/tailnet.js';
 	import StatusDot from '#lib/ui/StatusDot.svelte';
+	import LANCard from './LANCard.svelte';
 	import MachineCard from './MachineCard.svelte';
 	import MiniMeter from './MiniMeter.svelte';
-	import { layoutMap } from './layout.js';
+	import { lanRows, lanSummary, mapped } from './lan.js';
+	import { columns, layoutMap } from './layout.js';
 
 	interface Props {
 		snapshot: Snapshot;
@@ -46,7 +51,21 @@
 	const machines = $derived(nearestFirst(snapshot.devices.filter((d) => !d.self)));
 	const byId = $derived(new Map(machines.map((d) => [d.id, d])));
 	const ids = $derived(machines.map((d) => d.id));
-	const layout = $derived(width > 0 ? layoutMap(width, ids) : null);
+
+	/** The local network's devices that aren't machines on the map already. */
+	const lanDevices = $derived(mapped(snapshot.lan));
+	let allLAN = $state(false);
+	/** How many of them show at first: a few rows, or a short list on a phone. */
+	const lanFirst = $derived(lanRows * (columns(width) || 2));
+	const lanShown = $derived(allLAN ? lanDevices : lanDevices.slice(0, lanFirst));
+	const lanById = $derived(new Map(lanShown.map((d) => [d.id, d])));
+	const lanFailing = $derived(
+		snapshot.collectors.some((c) => c.name === 'Firewalla devices' && c.state === 'failing')
+	);
+
+	const layout = $derived(
+		width > 0 ? layoutMap(width, ids, snapshot.hub.lan ? lanShown.map((d) => d.id) : null) : null
+	);
 	const alerted = $derived(alertedDevices(snapshot.alerts));
 	/** The machines with an alert nobody has acknowledged. */
 	const unseen = $derived(alertedDevices(snapshot.alerts.filter((a) => a.state === 'open')));
@@ -239,6 +258,45 @@
 	/>
 {/snippet}
 
+{#snippet lanNode()}
+	<a
+		href={resolve('/devices/lan')}
+		class="flex h-full items-center gap-3 rounded-[10px] border border-line-strong bg-hover px-4 py-2.5 transition-colors duration-[220ms] hover:border-line-heavy focus-visible:rounded-[10px]"
+	>
+		<Network class="size-4 shrink-0 text-fg-muted" strokeWidth={1.6} />
+		<span class="flex min-w-0 flex-1 flex-col">
+			<span class="truncate text-[13.5px] leading-4.5 font-medium text-fg">Local network</span>
+			<span class={['truncate text-[12px] leading-4', lanFailing ? 'text-amber' : 'text-fg-faint']}>
+				{lanFailing ? "Can't reach Firewalla, so this may be out of date" : 'Seen by Firewalla'}
+			</span>
+		</span>
+		<span class="shrink-0 font-mono text-[11px] leading-4 text-fg-muted">
+			{lanSummary(snapshot.lan)}
+		</span>
+	</a>
+{/snippet}
+
+{#snippet lanCard(d: LANDevice)}
+	<LANCard
+		device={d}
+		{now}
+		lit={lit === d.id}
+		onlit={(on) => (lit = on ? d.id : lit === d.id ? null : lit)}
+	/>
+{/snippet}
+
+{#snippet lanMore()}
+	{#if snapshot.hub.lan && lanDevices.length > lanFirst}
+		<button
+			type="button"
+			class="mt-3 text-[12px] leading-5 text-fg-faint transition-colors hover:text-fg-muted pointer-coarse:py-2.5"
+			onclick={() => (allLAN = !allLAN)}
+		>
+			{allLAN ? 'Show fewer' : `Show ${lanDevices.length - lanFirst} more on the local network`}
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet title()}
 	<h2 class="text-[13.5px] leading-5 font-medium text-fg">Network</h2>
 	<p class="text-[12px] leading-4 text-fg-faint">Nearest machines first</p>
@@ -308,6 +366,23 @@
 						{/if}
 					{/each}
 					{#each layout.drops as drop (drop.id)}
+						<path
+							d={drop.lit}
+							stroke="var(--color-lamp)"
+							class={[
+								'transition-opacity duration-[220ms]',
+								lit === drop.id ? 'opacity-100' : 'opacity-0'
+							]}
+						/>
+					{/each}
+					{#each layout.lan?.drops ?? [] as drop (drop.id)}
+						{@const d = lanById.get(drop.id)}
+						<path
+							d={drop.d}
+							stroke={d?.online ? 'var(--color-track)' : 'var(--color-red)'}
+							stroke-dasharray={d?.online ? undefined : dash.none}
+							stroke-linecap={d?.online ? undefined : 'round'}
+						/>
 						<path
 							d={drop.lit}
 							stroke="var(--color-lamp)"
@@ -419,7 +494,34 @@
 				{@render legendLine('relay', 'Through a relay')}
 				{@render legendLine('none', 'Not observed')}
 			</div>
+			{#if layout.lan}
+				{@const node = layout.lan.node}
+				<div
+					class="absolute"
+					style:left="{node.x}px"
+					style:top="{node.y}px"
+					style:width="{node.w}px"
+					style:height="{node.h}px"
+				>
+					{@render lanNode()}
+				</div>
+				{#each lanShown as d (d.id)}
+					{@const b = layout.lan.cards.get(d.id)}
+					{#if b}
+						<div
+							class="absolute"
+							style:left="{b.x}px"
+							style:top="{b.y}px"
+							style:width="{b.w}px"
+							style:height="{b.h}px"
+						>
+							{@render lanCard(d)}
+						</div>
+					{/if}
+				{/each}
+			{/if}
 		</div>
+		{@render lanMore()}
 	{:else if width > 0}
 		<div class="flex flex-col gap-3">
 			<div class="flex items-start justify-between gap-3">
@@ -443,6 +545,15 @@
 					</li>
 				{/each}
 			</ul>
+			{#if snapshot.hub.lan}
+				<div class="h-14">{@render lanNode()}</div>
+				<ul class="flex flex-col gap-2 pl-3.5">
+					{#each lanShown as d (d.id)}
+						<li class="h-13.5">{@render lanCard(d)}</li>
+					{/each}
+				</ul>
+				{@render lanMore()}
+			{/if}
 		</div>
 	{:else}
 		<div class="h-130"></div>

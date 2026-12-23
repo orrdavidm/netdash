@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cardH, columns, gap, gutter, layoutMap, maxCard, minCard } from './layout.js';
+import { cardH, columns, gap, gutter, lanCardH, layoutMap, maxCard, minCard } from './layout.js';
 
 function ids(n: number): string[] {
 	return Array.from({ length: n }, (_, i) => `m${i}`);
@@ -99,5 +99,30 @@ describe('layoutMap', () => {
 	test('puts the title above the upstream cards when it does not fit beside them', () => {
 		const l = layoutMap(500, ids(2))!;
 		expect(l.internet.y).toBeGreaterThan(40);
+	});
+
+	test('has no local network unless Bield reads it', () => {
+		expect(layoutMap(874, ids(3))!.lan).toBeNull();
+	});
+
+	test.each([0, 3, 4])('hangs the local network under %p machines and the legend', (n) => {
+		const without = layoutMap(874, ids(n))!;
+		const l = layoutMap(874, ids(n), ['a', 'b', 'c', 'd', 'e'])!;
+		const lan = l.lan!;
+		expect([...l.cards]).toEqual([...without.cards]);
+		expect(lan.node.y).toBeGreaterThan(without.height);
+		expect(lan.node.x + lan.node.w / 2).toBe(l.trunk);
+		expect(lan.cards.get('a')!.y).toBeGreaterThan(lan.node.y + lan.node.h);
+		expect(lan.cards.get('e')!.y).toBeGreaterThan(lan.cards.get('d')!.y);
+		expect(l.shared).toContain(`V${lan.node.y}`);
+		expect(l.height).toBe(lan.cards.get('e')!.y + lanCardH);
+		for (const b of lan.cards.values()) {
+			expect(b.x + b.w <= l.trunk || b.x >= l.trunk).toBe(true);
+		}
+	});
+
+	test('ends at the local network when it has no devices', () => {
+		const l = layoutMap(874, ids(3), [])!;
+		expect(l.height).toBe(l.lan!.node.y + l.lan!.node.h);
 	});
 });

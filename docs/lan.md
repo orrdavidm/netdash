@@ -5,6 +5,7 @@ Bield normally knows only the machines on your tailnet. With a Firewalla router,
 ## What you get
 
 - **Devices > Local network** lists every device Firewalla sees, with its name, IP and MAC address, maker, Firewalla group, and when it was last seen. `bield lan` lists them on the command line, and `bield lan show <host>` shows one.
+- The **map on Overview** shows them under the tailnet's machines, up to three rows until you ask for the rest. A device that's offline is only counted there, unless you turned on its offline alert, and one that's on the tailnet too shows once, as a machine.
 - A device that's on the tailnet too is matched to its tailnet device. Bield matches it by the address it reaches the device at directly, which is its LAN address, or else by name, if exactly one device on each side has that name. The tailnet device's page then shows its LAN IP and MAC address.
 - **Offline alerts** for devices that aren't on the tailnet, when Firewalla hasn't seen one for the offline threshold in Settings. They're off by default, since phones and TVs come and go: turn them on per device in its settings. A device that's on the tailnet keeps the tailnet's offline alert.
 - **Wake-on-LAN**: admins can wake an offline device from the Local network page, from a tailnet device's page, or with `bield lan wake <host>`. Each wake goes in the activity log.

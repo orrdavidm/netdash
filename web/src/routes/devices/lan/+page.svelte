@@ -135,7 +135,10 @@
 	{:else}
 		<ul class="divide-y divide-line">
 			{#each shown as d (d.id)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+				<li
+					id={d.id}
+					class="flex scroll-mt-20 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5"
+				>
 					<span class="w-2 shrink-0"><StatusDot status={d.status} class="block" /></span>
 					<span class="min-w-0 flex-1">
 						<span class="block truncate text-[13px] leading-5 font-medium text-fg">{d.name}</span>

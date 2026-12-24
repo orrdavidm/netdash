@@ -5,9 +5,9 @@
 -->
 <script lang="ts">
 	import ContainerIcon from '@lucide/svelte/icons/container';
-	import { resolve } from '$app/paths';
 	import type { DockerContainerList } from '#lib/api/types.js';
 	import { ago } from '#lib/format.js';
+	import { devicePath } from '#lib/lan/path.js';
 	import Card from '#lib/ui/Card.svelte';
 	import CodeLine from '#lib/ui/CodeLine.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -67,9 +67,7 @@
 				onretry={refresh}
 			>
 				{#snippet actions()}
-					<a href={resolve('/devices/[id]', { id: deviceId })} class={buttonClass('ghost')}>
-						Open the device
-					</a>
+					<a href={devicePath(deviceId)} class={buttonClass('ghost')}> Open the device </a>
 				{/snippet}
 			</ErrorState>
 		</Card>

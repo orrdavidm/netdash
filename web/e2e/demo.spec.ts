@@ -523,6 +523,22 @@ test('a machine without Tailscale has its numbers, and a command for its agent',
 	await expect(page.getByText('It only works on Media box')).toBeVisible();
 });
 
+test('a machine without Tailscale opens over SSH, once an admin sets it up', async ({ page }) => {
+	await visit(page, '/devices/lan/02:00:5e:20:01:00');
+	const actions = page.getByRole('group', { name: 'Actions for Media box' });
+	await expect(actions.getByRole('link', { name: 'Terminal' })).toBeVisible();
+	await expect(actions.getByRole('link', { name: 'Files' })).toBeVisible();
+	await expect(page.getByText('alex@192.168.1.62:22')).toBeVisible();
+
+	// One that isn't set up asks what it runs, and gives the command for that.
+	await visit(page, '/devices/lan/02:00:5e:20:00:02');
+	const card = page.locator('#ssh');
+	await expect(card.getByText('authorized_keys').first()).toBeVisible();
+	await card.getByLabel('Printer runs').selectOption('windows');
+	await expect(card.getByText('Turn on OpenSSH Server on Printer')).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Connect' })).toBeVisible();
+});
+
 test('another site can frame the map if an admin allows it, and nothing else', async ({
 	page,
 	baseURL

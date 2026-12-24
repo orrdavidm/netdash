@@ -78,10 +78,27 @@ export function listedDeviceId(devices: Device[], id: string): string {
 	return (dropped?.ssh?.hub && listed.find((d) => d.ssh?.hub)?.id) || id;
 }
 
+/** Whether Bield waits for an admin to trust the host key a device offers. */
+export function keyRefused(s: DeviceSSH | undefined): boolean {
+	return s?.state === 'host-key-changed' || s?.state === 'host-key-new';
+}
+
+/** Why a device with SSH access can't open a terminal or its files now, as a title. */
+export function closedTitle(d: Device): string {
+	switch (d.ssh?.state) {
+		case 'host-key-changed':
+			return `${d.name}'s host key changed`;
+		case 'host-key-new':
+			return `No one has trusted ${d.name}'s host key yet`;
+		default:
+			return `${d.name} is offline`;
+	}
+}
+
 /** Whether a terminal can open on a device now. */
 export function canOpen(d: Device): boolean {
 	const s = d.ssh;
-	return !!s && s.state !== 'not-set-up' && s.state !== 'host-key-changed' && (d.online || !!s.hub);
+	return !!s && s.state !== 'not-set-up' && !keyRefused(s) && (d.online || !!s.hub);
 }
 
 /**
@@ -245,7 +262,8 @@ const stateLabels: Record<SSHState, string> = {
 	unchecked: 'Not checked yet',
 	ok: 'Connected',
 	failing: "Can't log in",
-	'host-key-changed': 'Host key changed'
+	'host-key-changed': 'Host key changed',
+	'host-key-new': 'Host key not trusted yet'
 };
 
 /** What SSH access's state means, in a few words. */

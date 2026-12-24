@@ -341,8 +341,8 @@ func TestSeed(t *testing.T) {
 	if err != nil || len(enrolled) != 10 {
 		t.Errorf("Enrollments() = %d, %v, want the 9 machines with agents and the media box", len(enrolled), err)
 	}
-	if access, err := st.SSHAccess(t.Context()); err != nil || len(access) != 10 {
-		t.Errorf("SSHAccess() = %d, %v, want the hub and 9 more", len(access), err)
+	if access, err := st.SSHAccess(t.Context()); err != nil || len(access) != 11 {
+		t.Errorf("SSHAccess() = %d, %v, want the hub, 9 more and the media box", len(access), err)
 	}
 	if events, err := st.Events(t.Context(), store.EventQuery{Limit: 100}); err != nil || len(events) < 20 {
 		t.Errorf("Events() = %d, %v, want a log", len(events), err)

@@ -865,6 +865,20 @@ export interface LANDevice {
   metrics?: Metrics;
   info?: DeviceInfo;
   /**
+   * OS is what it runs, as Device.OS says it, if its agent or an admin who
+   * set up SSH access said.
+   */
+  os?: string;
+  /**
+   * SSH is how Bield logs in to it. Only admins get it, and it's missing
+   * for one that's on the tailnet too, which has it there.
+   */
+  ssh?: DeviceSSH;
+  /**
+   * Docker reports whether Bield can read its Docker, over SSH.
+   */
+  docker?: boolean;
+  /**
    * Settings are what admins set for it in Bield.
    */
   settings: LANSettings;
@@ -2866,7 +2880,8 @@ export interface DeviceSSH {
   hostKey?: string;
   /**
    * OfferedKey is the fingerprint of the key the machine offered instead,
-   * while the State is SSHStateHostKeyChanged.
+   * while the State is SSHStateHostKeyChanged, or its first, while it's
+   * SSHStateHostKeyNew.
    */
   offeredKey?: string;
   /**
@@ -2918,9 +2933,16 @@ export const SSHStateFailing = "failing";
  */
 export const SSHStateHostKeyChanged = "host-key-changed";
 /**
+ * SSHStateHostKeyNew means a machine on the local network offered the
+ * host key in OfferedKey, and Bield won't log in until an admin trusts
+ * it. Bield trusts a tailnet machine's first key by itself, since
+ * Tailscale vouches for the machine.
+ */
+export const SSHStateHostKeyNew = "host-key-new";
+/**
  * The states of a DeviceSSH.
  */
-export type SSHState = typeof SSHStateNotSetUp | typeof SSHStateUnchecked | typeof SSHStateOK | typeof SSHStateFailing | typeof SSHStateHostKeyChanged;
+export type SSHState = typeof SSHStateNotSetUp | typeof SSHStateUnchecked | typeof SSHStateOK | typeof SSHStateFailing | typeof SSHStateHostKeyChanged | typeof SSHStateHostKeyNew;
 /**
  * SSHMethod says how Bield logged in to a device.
  */
@@ -3022,6 +3044,12 @@ export interface SetSSH {
    * Port is 22 if it's left out.
    */
   port?: number /* int */;
+  /**
+   * OS is what a machine on the local network runs: linux, macOS, freebsd
+   * or windows. It's required there, and ignored on the tailnet, where
+   * Tailscale says.
+   */
+  os?: string;
 }
 /**
  * TrustHostKey is the body of PUT /api/devices/{id}/ssh/host-key, which

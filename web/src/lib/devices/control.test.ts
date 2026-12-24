@@ -118,6 +118,7 @@ describe('sshReady', () => {
 		{ state: undefined, want: false },
 		{ state: 'not-set-up', want: false },
 		{ state: 'host-key-changed', want: false },
+		{ state: 'host-key-new', want: false },
 		{ state: 'unchecked', want: true },
 		{ state: 'ok', want: true },
 		{ state: 'failing', want: true }

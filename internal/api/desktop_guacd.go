@@ -51,12 +51,14 @@ func (h *handler) windowsDesktop(w http.ResponseWriter, r *http.Request, d tailn
 		h.vncDesktop(w, r, d, v, out)
 		return
 	}
-	g := h.opts.Guacd
+	g := h.guacdFor(d)
 	switch {
 	case g == nil:
 		out.Reason = desktop.ReasonNoGuacd
 	case !d.Online:
 		out.Reason = "This machine is offline"
+	case h.lanDesktopReason(d) != "":
+		out.Reason = h.lanDesktopReason(d)
 	default:
 		ctx, cancel := context.WithTimeout(r.Context(), windowsProbeTimeout)
 		defer cancel()
@@ -86,7 +88,7 @@ func (h *handler) probeWindows(ctx context.Context, g *desktop.Guacd, addr strin
 // windowsTarget returns the Windows machine a request is about and where
 // its Remote Desktop is, or answers the request and returns false.
 func (h *handler) windowsTarget(w http.ResponseWriter, r *http.Request) (tailnet.Device, string, bool) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return d, "", false
@@ -138,7 +140,7 @@ func (h *handler) openWindows(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), desktopOpenTimeout)
 	defer cancel()
-	g := h.opts.Guacd
+	g := h.guacdFor(d)
 	gc, err := g.DialGuacd(ctx)
 	if err != nil {
 		h.desktopSessions.remove(sess)
@@ -187,7 +189,7 @@ func (h *handler) connectWindows(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Write(wctx, websocket.MessageText, []byte(guac.EncodeError(message, code)))
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 	}
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		refuse("No device with this ID is on the tailnet", guac.StatusClientBadRequest)
 		return

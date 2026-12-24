@@ -31,7 +31,7 @@ func TestOpen_newDatabase(t *testing.T) {
 	if got, want := tables(t, s.DB()), []string{
 		"agents", "alert_notes", "alerts", "api_tokens", "check_results", "checks", "coding_devices", "coding_limits", "coding_sessions",
 		"coding_tools", "coding_usage", "container_metrics", "desktops", "device_settings", "direct_paths", "editors",
-		"enrollment_codes", "enrollments", "events", "health", "kv", "metrics", "metrics_rollup",
+		"enrollment_codes", "enrollments", "events", "health", "kv", "lan_machines", "metrics", "metrics_rollup",
 		"netdash_schema", "notification_channels", "notification_state", "oidc_sessions", "passwords", "pings", "pings_rollup", "roles", "sessions", "ssh_access", "usage_samples",
 		"vnc_passwords",
 	}; !slices.Equal(got, want) {

@@ -153,9 +153,9 @@ func (m *Manager) record(id string, gen uint64, client *gossh.Client, err error)
 }
 
 // setCheckLocked records what Bield found of a machine, or err if it
-// couldn't log in. checkHostKey records a host key that changed.
+// couldn't log in. checkHostKey records a host key that changed or is new.
 func (m *Manager) setCheckLocked(id string, found Access, err error) {
-	if _, ok := m.access[id]; !ok || errors.Is(err, ErrHostKeyChange) {
+	if _, ok := m.access[id]; !ok || errors.Is(err, ErrHostKeyChange) || errors.Is(err, ErrHostKeyNew) {
 		return
 	}
 	prev := m.checks[id]
@@ -180,7 +180,8 @@ func (m *Manager) setCheckLocked(id string, found Access, err error) {
 // connections that have been idle for IdleTimeout, until ctx ends. Then it
 // closes every connection and terminal. A machine is checked soon after its
 // access is set up or changes, again recheckFailing after a failed check,
-// and recheckOK after one that worked. One whose host key changed waits for
+// and recheckOK after one that worked. One whose host key changed, or that
+// an admin hasn't trusted yet, waits for
 // an admin.
 func (m *Manager) Run(ctx context.Context) {
 	defer m.closeAll()
@@ -228,7 +229,7 @@ func (m *Manager) due(now time.Time) []target {
 		v := m.checks[id]
 		var wait time.Duration
 		switch v.State {
-		case StateHostKeyChanged:
+		case StateHostKeyChanged, StateHostKeyNew:
 			continue
 		case StateFailing:
 			wait = recheckFailing

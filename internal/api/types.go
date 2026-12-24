@@ -605,6 +605,14 @@ type LANDevice struct {
 	Agent   *Agent      `json:"agent,omitempty"`
 	Metrics *Metrics    `json:"metrics,omitempty"`
 	Info    *DeviceInfo `json:"info,omitempty"`
+	// OS is what it runs, as Device.OS says it, if its agent or an admin who
+	// set up SSH access said.
+	OS string `json:"os,omitempty"`
+	// SSH is how Bield logs in to it. Only admins get it, and it's missing
+	// for one that's on the tailnet too, which has it there.
+	SSH *DeviceSSH `json:"ssh,omitempty" bield:"secret"`
+	// Docker reports whether Bield can read its Docker, over SSH.
+	Docker bool `json:"docker,omitempty"`
 	// Settings are what admins set for it in Bield.
 	Settings LANSettings `json:"settings"`
 }
@@ -1950,7 +1958,8 @@ type DeviceSSH struct {
 	// Bield pinned the first time it logged in.
 	HostKey string `json:"hostKey,omitempty"`
 	// OfferedKey is the fingerprint of the key the machine offered instead,
-	// while the State is SSHStateHostKeyChanged.
+	// while the State is SSHStateHostKeyChanged, or its first, while it's
+	// SSHStateHostKeyNew.
 	OfferedKey string `json:"offeredKey,omitempty"`
 	// Error says why Bield can't log in, while the State is
 	// SSHStateFailing or SSHStateHostKeyChanged.
@@ -1987,6 +1996,11 @@ const (
 	// than the one Bield pinned, so Bield won't log in until an admin
 	// resets it, such as after the machine was reinstalled.
 	SSHStateHostKeyChanged SSHState = "host-key-changed"
+	// SSHStateHostKeyNew means a machine on the local network offered the
+	// host key in OfferedKey, and Bield won't log in until an admin trusts
+	// it. Bield trusts a tailnet machine's first key by itself, since
+	// Tailscale vouches for the machine.
+	SSHStateHostKeyNew SSHState = "host-key-new"
 )
 
 // SSHMethod says how Bield logged in to a device.
@@ -2060,6 +2074,10 @@ type SetSSH struct {
 	User string `json:"user"`
 	// Port is 22 if it's left out.
 	Port int `json:"port,omitempty"`
+	// OS is what a machine on the local network runs: linux, macOS, freebsd
+	// or windows. It's required there, and ignored on the tailnet, where
+	// Tailscale says.
+	OS string `json:"os,omitempty"`
 }
 
 // TrustHostKey is the body of PUT /api/devices/{id}/ssh/host-key, which

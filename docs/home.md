@@ -67,4 +67,4 @@ How Bield knows which machine it is:
 
 A machine that's on the tailnet too can use this if it can't open Bield's tailnet address, such as without MagicDNS: choose **Use the home network address** in its install dialog. Its device page then shows what that agent reports. History from an earlier agent isn't shown while this one is in use.
 
-Terminals, files, Docker, AI usage and installing over SSH still need the machine on the tailnet.
+For terminals, files, Docker, VS Code, its desktop and installing the agent without copying a command, [set up SSH access](ssh.md#machines-on-the-local-network) on the machine's page. AI usage still needs the machine on the tailnet.

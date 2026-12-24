@@ -11,8 +11,9 @@
 	import { isAdmin } from '#lib/access.js';
 	import { agentRuns } from '#lib/agent.js';
 	import type { Device, DeviceDesktop, DeviceEditor } from '#lib/api/types.js';
+	import { isLAN } from '#lib/lan/machine.js';
 	import { openEditor } from '#lib/editor/open.js';
-	import { canOpen } from '#lib/terminal.js';
+	import { canOpen, keyRefused } from '#lib/terminal.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { buttonClass } from '#lib/ui/button.js';
 	import AddAgent from './AddAgent.svelte';
@@ -32,13 +33,17 @@
 	const ssh = $derived(device.ssh);
 	const open = $derived(canOpen(device));
 	/** The machine could have SSH access, and needs it set up or fixed. */
-	const needsSSH = $derived(
-		!!ssh && !open && (ssh.state === 'not-set-up' || ssh.state === 'host-key-changed')
-	);
+	const needsSSH = $derived(!!ssh && !open && (ssh.state === 'not-set-up' || keyRefused(ssh)));
 	// An agent to install, or to update. A machine Bield runs on has its own measuring.
 	const agent = $derived.by(() => {
 		const a = device.agent;
-		if (!isAdmin(page.data.me) || device.measuredBy === 'hub' || !agentRuns(device.os)) {
+		// The page of a machine on the local network has its own button for it.
+		if (
+			isLAN(device.id) ||
+			!isAdmin(page.data.me) ||
+			device.measuredBy === 'hub' ||
+			!agentRuns(device.os)
+		) {
 			return null;
 		}
 		if (!a) {
@@ -86,7 +91,11 @@
 			{/if}
 		{:else if needsSSH}
 			<a href="#ssh" class={buttonClass('secondary', 'sm')}>
-				{ssh?.state === 'host-key-changed' ? 'Fix SSH' : 'Set up SSH'}
+				{keyRefused(ssh)
+					? ssh?.state === 'host-key-new'
+						? 'Trust its host key'
+						: 'Fix SSH'
+					: 'Set up SSH'}
 			</a>
 		{/if}
 		{#if device.docker}

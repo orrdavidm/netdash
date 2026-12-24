@@ -27,6 +27,7 @@ These changes were made since 2026-12-20 (see the git history for each one):
 - **Offline alerts** for devices that are only on the local network, off by default (`internal/api/rules.go`).
 - **Wake-on-LAN** for admins, through `POST /api/lan/{mac}/wake`, the app and `bield lan wake`, logged in the activity log (`internal/lan/wake.go`, `internal/api/lan.go`, `internal/cli/lan.go`).
 - **Web app**: a Local network page, Wake buttons, LAN settings, and the source link above (`web/src/routes/devices/lan`, `web/src/lib/lan`).
+- **SSH access to machines on the local network** without Tailscale, whose host keys an admin has to trust first, for terminals, files, Docker, VS Code and desktops (`internal/ssh/lan.go`, `internal/api/lanssh.go`, `web/src/lib/lan/`).
 - **Demo mode** has a made-up local network (`internal/demo/lan.go`).
 - **Deployment**: `Dockerfile.local` builds the image from source, and `compose.lan.yaml` runs it on a machine on the LAN (`docs/lan.md`).
 

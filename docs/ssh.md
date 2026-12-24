@@ -79,9 +79,22 @@ The rule it shows is a starting point. A tagged device can't be the source of a 
 
 Tailscale SSH answers on port 22 of the node's tailnet address, so a machine whose own sshd listens somewhere else can only be reached with Bield's key.
 
+### Machines on the local network
+
+A machine without Tailscale can have SSH access too, if [Firewalla lists it](lan.md) and Bield runs on the same network. Open its page under **Devices > Local network** and find the **SSH access** card.
+
+1. Say what it runs: Linux, macOS, Windows or FreeBSD. It needs an SSH server. On Debian and Ubuntu, `sudo apt install openssh-server` adds one.
+2. Run the command the card shows, on the machine, as the user Bield should log in as. The key only works from the address Bield's machine has on that network, so give that machine a fixed address in Firewalla. If it changes, set up access again.
+3. Tell Bield the user and press **Connect**.
+4. The card then shows the fingerprint of the host key the machine offered, and a command that prints the machine's own. Run it on the machine. If one of the lines has the same fingerprint, press **It's the same, trust it**.
+
+Bield doesn't log in before the last step. Tailscale vouches for which machine a tailnet address belongs to, and nothing does on a local network, so an admin has to. After that, a machine can change its address and Bield still knows it by its key. If another machine answers at the address, Bield refuses to log in until an admin has looked, as with any [host key](#host-keys) that changed.
+
+Terminal, Files, Docker, disks, stopping services and processes, installing the agent over SSH, [VS Code](vscode.md) and [desktops](desktop.md) then work as on a tailnet machine. A machine that's on the tailnet too is set up on its tailnet page, not here, and one that joins the tailnet later needs setting up there. The `bield` command's device commands take tailnet machines only.
+
 ### Host keys
 
-The first time Bield connects to a machine, it pins the machine's host key and writes the fingerprint in the [activity log](pages.md#activity). If the key changes later, Bield refuses to log in, because that can mean someone is posing as the machine. The card shows the pinned key and the offered one. After a reinstall, press **Trust the new key**. **Forget the host key** in the menu pins whatever the machine offers next, which is only safe if you trust the network right now.
+The first time Bield connects to a machine, it pins the machine's host key and writes the fingerprint in the [activity log](pages.md#activity). If the key changes later, Bield refuses to log in, because that can mean someone is posing as the machine. The card shows the pinned key and the offered one. After a reinstall, press **Trust the new key**. **Forget the host key** in the menu pins whatever the machine offers next, which is only safe if you trust the network right now. On a [machine on the local network](#machines-on-the-local-network), Bield never pins a key by itself: an admin trusts the first one, and the next one after **Forget the host key**.
 
 ## Terminal
 

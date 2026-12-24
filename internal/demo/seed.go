@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	gossh "golang.org/x/crypto/ssh"
+
 	"github.com/manasseh-fikadu/bield/internal/notify"
 	"github.com/manasseh-fikadu/bield/internal/settings"
 	"github.com/manasseh-fikadu/bield/internal/store"
@@ -144,7 +146,20 @@ func (d *Demo) seedAccess(ctx context.Context, st *store.Store) error {
 			}
 		}
 	}
-	return nil
+	return d.seedLANAccess(ctx, st)
+}
+
+// seedLANAccess sets up SSH access to the media box, whose host key alex
+// compared and trusted.
+func (d *Demo) seedLANAccess(ctx context.Context, st *store.Store) error {
+	if err := st.SetLANMachineOS(ctx, d.mediaBox.id, d.mediaBox.os); err != nil {
+		return err
+	}
+	at := d.start.Add(-9 * 24 * time.Hour)
+	return st.SetSSHAccess(ctx, store.SSHAccess{
+		DeviceID: d.mediaBox.id, User: "alex", Port: 22, CreatedAt: at, CreatedBy: alex, PinnedAt: at,
+		HostKey: strings.TrimSpace(string(gossh.MarshalAuthorizedKey(d.sshd.mediaBox.HostKey()))),
+	})
 }
 
 // seedChecks adds the checks with the results they'd have had, and the health

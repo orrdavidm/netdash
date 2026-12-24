@@ -151,6 +151,15 @@ type Options struct {
 	// DialLocal connects to an address on the machine Bield runs on, such
 	// as 127.0.0.1:22. If it's nil, it's a net.Dialer's.
 	DialLocal func(ctx context.Context, network, addr string) (net.Conn, error)
+	// LAN returns the devices on the local network that aren't on the
+	// tailnet too, as if they were the tailnet's: with an ID that starts with
+	// "lan:", their address, and in OS, what their agent said they run, or
+	// "". Bield logs in to them through DialLocal. If it's nil, Bield only
+	// logs in to the tailnet's machines.
+	LAN func() []tailnet.Device
+	// LocalAddr returns the address Bield's machine reaches one on the local
+	// network from. If it's nil, it's the one its routes pick.
+	LocalAddr func(netip.Addr) (netip.Addr, bool)
 	// Passwd is the file AuthorizeHere reads the login shell of the user
 	// Bield runs as from. It's /etc/passwd if "".
 	Passwd string
@@ -171,8 +180,10 @@ type Manager struct {
 	keyMu sync.Mutex
 	key   *Key
 
-	mu        sync.Mutex
-	access    map[string]store.SSHAccess
+	mu     sync.Mutex
+	access map[string]store.SSHAccess
+	// lanOS is what admins said the local network's machines run, by ID.
+	lanOS     map[string]string
 	checks    map[string]Access // what the latest check found, by access ID
 	checking  map[string]bool
 	pool      map[string]*pooled
@@ -195,8 +206,12 @@ func NewManager(opts Options) *Manager {
 		var d net.Dialer
 		opts.DialLocal = d.DialContext
 	}
+	if opts.LocalAddr == nil {
+		opts.LocalAddr = localAddr
+	}
 	m := &Manager{
 		opts: opts, log: opts.Logger, changes: make(chan struct{}, 1), wake: make(chan struct{}, 1),
+		lanOS:  map[string]string{},
 		access: map[string]store.SSHAccess{}, checks: map[string]Access{}, checking: map[string]bool{},
 		pool: map[string]*pooled{}, terminals: map[string]map[*gossh.Client]struct{}{}, gen: map[string]uint64{},
 	}
@@ -212,9 +227,13 @@ func (m *Manager) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	lanOS, err := m.opts.Store.LANMachineOS(ctx)
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.access = access
+	m.access, m.lanOS = access, lanOS
 	return nil
 }
 
@@ -303,6 +322,8 @@ type target struct {
 	id, deviceID, name string
 	// hub marks the machine Bield runs on, and windows a Windows machine.
 	hub, windows bool
+	// lan marks a machine on the local network that isn't on the tailnet.
+	lan bool
 	// addrs are where its sshd may listen, in order. If one refuses the
 	// connection, Bield tries the next.
 	addrs []address
@@ -320,6 +341,13 @@ func (m *Manager) target(deviceID string) (target, error) {
 	st := m.opts.Tailnet().Status
 	if st == nil {
 		return target{}, ErrStarting
+	}
+	if IsLAN(deviceID) {
+		d, ok := m.LANDevice(deviceID)
+		if !ok {
+			return target{}, ErrNoLANDevice
+		}
+		return m.lanTarget(d)
 	}
 	d, self := st.Self, true
 	if d.ID != deviceID {
@@ -427,8 +455,16 @@ type Setup struct {
 // the loopback addresses too.
 func (m *Manager) Setup(deviceID string) (Setup, error) {
 	t, err := m.target(deviceID)
-	if errors.Is(err, ErrOffline) {
-		// A machine that's off can still be set up.
+	return m.setup(t, err)
+}
+
+// setup returns how to let Bield log in to t, or err, unless it's that t is
+// offline.
+func (m *Manager) setup(t target, err error) (Setup, error) {
+	if errors.Is(err, ErrOffline) && !t.lan {
+		// A machine that's off can still be set up. One on the local network
+		// can't, since the key only works from the address Bield reaches it
+		// from.
 		err = nil
 	}
 	if err != nil {
@@ -438,7 +474,13 @@ func (m *Manager) Setup(deviceID string) (Setup, error) {
 	if err != nil {
 		return Setup{}, err
 	}
-	line := key.AuthorizedKey(m.from(t.hub))
+	from := m.from(t.hub)
+	if t.lan {
+		if from = m.lanFrom(t); len(from) == 0 {
+			return Setup{}, fmt.Errorf("%w: Bield's machine has no route to %s", ErrOffline, t.name)
+		}
+	}
+	line := key.AuthorizedKey(from)
 	s := Setup{AuthorizedKey: line, Command: SetupCommand(line), Hub: t.hub}
 	if t.windows {
 		s.Windows, s.Command, s.AdminCommand = true, WindowsSetupCommand(line), WindowsAdminSetupCommand(line)
@@ -478,10 +520,17 @@ var (
 // port forgets the pinned host key, since another sshd may answer there.
 // Bield checks the machine soon after. by is the admin's login.
 func (m *Manager) SetUp(ctx context.Context, deviceID, username string, port int, by string) (Access, error) {
+	t, err := m.target(deviceID)
+	return m.setUp(ctx, t, err, username, port, by, nil)
+}
+
+// setUp saves how Bield logs in to t, unless err, from finding it, is more
+// than that it's offline. It calls also, if it's not nil, to save what goes
+// with it, with m.mu held.
+func (m *Manager) setUp(ctx context.Context, t target, err error, username string, port int, by string, also func() error) (Access, error) {
 	if port < 1 || port > 65535 {
 		return Access{}, ErrBadPort
 	}
-	t, err := m.target(deviceID)
 	if errors.Is(err, ErrOffline) {
 		err = nil
 	}
@@ -500,6 +549,11 @@ func (m *Manager) SetUp(ctx context.Context, deviceID, username string, port int
 	a := store.SSHAccess{DeviceID: t.id, User: username, Port: port, CreatedAt: time.Now(), CreatedBy: by}
 	if prev, ok := m.access[t.id]; ok && prev.Port == port {
 		a.HostKey, a.PinnedAt = prev.HostKey, prev.PinnedAt
+	}
+	if also != nil {
+		if err := also(); err != nil {
+			return Access{}, err
+		}
 	}
 	if err := m.opts.Store.SetSSHAccess(ctx, a); err != nil {
 		return Access{}, err
@@ -562,7 +616,7 @@ func (m *Manager) Remove(ctx context.Context, deviceID string) error {
 	delete(m.access, id)
 	m.resetLocked(id)
 	delete(m.checks, id)
-	return nil
+	return m.forgetLANLocked(ctx, id)
 }
 
 // TrustHostKey pins the host key a device offered in place of the one
@@ -570,7 +624,8 @@ func (m *Manager) Remove(ctx context.Context, deviceID string) error {
 // Access.OfferedKey. It pins exactly that key, and returns
 // ErrOfferedKeyChanged if the device offers another by now, so what an admin
 // trusts is what they saw. It returns ErrNoChangedKey if Bield isn't
-// refusing a changed key from the device.
+// refusing a changed key from the device. It also pins the first key of a
+// machine on the local network (see StateHostKeyNew).
 func (m *Manager) TrustHostKey(ctx context.Context, deviceID, fingerprint string) (Access, error) {
 	id, err := m.accessID(deviceID)
 	if err != nil {
@@ -584,7 +639,7 @@ func (m *Manager) TrustHostKey(ctx context.Context, deviceID, fingerprint string
 	}
 	v := m.checks[id]
 	switch {
-	case v.State != StateHostKeyChanged || v.offered == "":
+	case v.State != StateHostKeyChanged && v.State != StateHostKeyNew || v.offered == "":
 		return Access{}, ErrNoChangedKey
 	case v.OfferedKey != fingerprint:
 		return Access{}, ErrOfferedKeyChanged
@@ -632,8 +687,17 @@ func (m *Manager) ResetHostKey(ctx context.Context, deviceID string) (Access, er
 // offline.
 func (m *Manager) accessID(deviceID string) (string, error) {
 	t, err := m.target(deviceID)
-	if errors.Is(err, ErrOffline) {
+	switch {
+	case errors.Is(err, ErrOffline):
 		err = nil
+	case errors.Is(err, ErrNoLANDevice):
+		// Firewalla forgot the machine, or it joined the tailnet. An admin
+		// can still remove the access to it.
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if _, ok := m.access[deviceID]; ok {
+			return deviceID, nil
+		}
 	}
 	return t.id, err
 }
@@ -724,6 +788,8 @@ func (m *Manager) checkHostKey(ctx context.Context, t target, offered gossh.Publ
 		return ErrNotSetUp
 	case a.HostKey == key:
 		return nil
+	case a.HostKey == "" && t.lan:
+		return m.newHostKeyLocked(t, key, offered)
 	case a.HostKey == "":
 		now := time.Now()
 		pinned, err := m.opts.Store.PinHostKey(ctx, t.id, key, now)
@@ -813,7 +879,11 @@ func (m *Manager) connectError(t target, a store.SSHAccess, err error, banners [
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, syscall.ETIMEDOUT) || isTimeout(err):
 		msg = "timed out connecting to port " + strconv.Itoa(a.Port) + " of " + t.name
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
-		msg = "Bield can't reach " + t.name + " on the tailnet"
+		network := "tailnet"
+		if t.lan {
+			network = "local network"
+		}
+		msg = "Bield can't reach " + t.name + " on the " + network
 	}
 	return &ConnectError{Msg: msg, Err: err}
 }

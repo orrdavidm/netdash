@@ -71,7 +71,7 @@ func (h *handler) controlError(w http.ResponseWriter, r *http.Request, device st
 // which run systemctl over SSH, as the activity log keeps.
 func (h *handler) serviceAction(a control.UnitAction, done string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		d, _, ok := h.device(r)
+		d, _, ok := h.sshMachine(r)
 		if !ok {
 			h.notFound(w, r)
 			return
@@ -110,7 +110,7 @@ func (h *handler) serviceAction(a control.UnitAction, done string) http.HandlerF
 // signals a process in the device's latest sample, and only once it has
 // checked that the PID is still that process.
 func (h *handler) stopProcess(w http.ResponseWriter, r *http.Request) {
-	d, historyID, ok := h.device(r)
+	d, historyID, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return

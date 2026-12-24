@@ -24,7 +24,7 @@ const vncNotWindows = "Bield signs in to a VNC server with a saved password only
 // vncDevice returns the Windows machine a VNC password request is about, or
 // answers the request and returns false.
 func (h *handler) vncDevice(w http.ResponseWriter, r *http.Request) (tailnet.Device, bool) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return d, false

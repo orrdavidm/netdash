@@ -118,12 +118,15 @@ func (h *handler) measuresLAN(d LANDevice) bool {
 	return ok && historyID == store.HubID && h.opts.Feed.measuresHub()
 }
 
+// noHomeNetwork says why a machine without Tailscale can't have an agent.
+const noHomeNetwork = "Bield isn't served on the home network, which these agents report over: set BIELD_HOME_LISTEN and BIELD_HOME_NAME"
+
 // newLANCode answers POST /api/lan/{mac}/agent/codes with the commands that
 // install the agent on one device of the local network, over the home
 // network.
 func (h *handler) newLANCode(w http.ResponseWriter, r *http.Request) {
 	if h.opts.HomeURL == "" {
-		h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: "Bield isn't served on the home network, which these agents report over: set BIELD_HOME_LISTEN and BIELD_HOME_NAME"})
+		h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: noHomeNetwork})
 		return
 	}
 	d, ok := h.lanDevice(r)

@@ -2,6 +2,7 @@
 // a machine, restart a container, run a check. This works out the list from
 // the live snapshot, and the palette turns each into a button.
 
+import { machines } from '#lib/lan/machine.js';
 import type { Snapshot } from '#lib/api/types.js';
 import { actionsFor } from '#lib/docker/docker.js';
 import type { DockerAction } from '#lib/docker/api.js';
@@ -55,7 +56,7 @@ export function paletteActions(snapshot: Snapshot | null, admin: boolean): Palet
 	if (!snapshot) {
 		return out;
 	}
-	const devices = snapshot.devices;
+	const devices = machines(snapshot);
 	for (const d of devices.filter((d) => d.docker)) {
 		out.push({
 			id: `docker:${d.id}`,

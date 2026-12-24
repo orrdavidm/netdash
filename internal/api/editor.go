@@ -34,7 +34,7 @@ var errNoEditors = errors.New("this Bield doesn't serve editors")
 // deviceEditor answers GET /api/devices/{id}/editor with what the device has
 // of VS Code. It asks the device over SSH.
 func (h *handler) deviceEditor(w http.ResponseWriter, r *http.Request) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -350,7 +350,7 @@ func (h *handler) removeEditor(w http.ResponseWriter, r *http.Request) {
 // editorDevice returns the ID of the device a request is about, and its
 // access ID, or answers the request and returns false.
 func (h *handler) editorDevice(w http.ResponseWriter, r *http.Request) (string, string, bool) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return "", "", false

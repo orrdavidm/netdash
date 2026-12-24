@@ -63,6 +63,9 @@ type Options struct {
 	// Tailnet returns the latest snapshot of the tailnet, which says which
 	// device an access ID is (see ssh.AccessID).
 	Tailnet func() tailnet.Snapshot
+	// LAN returns the machines on the local network that Bield can log in to
+	// (see ssh.Manager.LAN). It may be nil.
+	LAN func() []tailnet.Device
 	// Listen listens on a port of Bield's node, as tailnet.Node.ListenPort
 	// does.
 	Listen func(ctx context.Context, port int) (net.Listener, string, error)
@@ -323,7 +326,13 @@ func (m *Manager) device(deviceID string) (d tailnet.Device, self, ok bool) {
 	if st.Self.ID == deviceID {
 		return st.Self, true, true
 	}
-	for _, d := range st.Peers {
+	peers := st.Peers
+	if ssh.IsLAN(deviceID) {
+		if peers = nil; m.opts.LAN != nil {
+			peers = m.opts.LAN()
+		}
+	}
+	for _, d := range peers {
 		if d.ID == deviceID {
 			return d, false, true
 		}

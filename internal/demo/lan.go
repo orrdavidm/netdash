@@ -26,13 +26,16 @@ const (
 	mediaBoxIndex = 1 << 20
 )
 
+// mediaBoxIP is the media box's address on the local network.
+var mediaBoxIP = netip.AddrFrom4([4]byte{192, 168, 1, 62})
+
 func newMediaBox() *machine {
 	return &machine{
 		index: mediaBoxIndex, id: "lan:" + mediaBoxMAC,
-		host: "media-box", os: "linux", osVersion: "Debian GNU/Linux 13 (trixie)", kernel: "6.12.43+deb13-amd64",
+		ip4: mediaBoxIP, host: "media-box", os: "linux", osVersion: "Debian GNU/Linux 13 (trixie)", kernel: "6.12.43+deb13-amd64",
 		model: "Intel NUC", arch: "x86_64",
 		cores: 4, memGB: 7.7, swapGB: 1, diskGB: 233, cpu: 9, cpuSwing: 7, mem: 41, memSwing: 4, disk: 57, diskPerDay: 0.1,
-		rx: 640e3, tx: 210e3, temp: 47, peak: 20, uptime: 33 * 24 * time.Hour, agent: true,
+		rx: 640e3, tx: 210e3, temp: 47, peak: 20, uptime: 33 * 24 * time.Hour, agent: true, ssh: true,
 		workloads: []workload{base("jellyfin.service", 4.5, 620), base("nfs-server.service", 0.4, 30)},
 	}
 }
@@ -91,7 +94,7 @@ func (l demoLAN) Devices(context.Context) ([]lan.Device, error) {
 		out = append(out, dev)
 	}
 	return append(out, lan.Device{
-		MAC: mediaBoxMAC, IP: netip.AddrFrom4([4]byte{192, 168, 1, 62}), Name: "Media box", Vendor: "Intel Corporate",
+		MAC: mediaBoxMAC, IP: mediaBoxIP, Name: "Media box", Vendor: "Intel Corporate",
 		Group: "Media", Network: "Home", Box: "demo", Online: true, LastSeen: now,
 	}), nil
 }

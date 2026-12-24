@@ -1,6 +1,8 @@
 <!--
 	A device on the local network: what Firewalla knows about it, and if it has
-	an agent, its CPU, memory, disk, history and what's running on it.
+	an agent, its CPU, memory, disk, history and what's running on it. Admins
+	can also set up SSH access, for terminals, files, Docker, VS Code and its
+	desktop.
 -->
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -10,15 +12,22 @@
 	import AdminOnly from '#lib/AdminOnly.svelte';
 	import { lanAgentState } from '#lib/agent.js';
 	import { revokeLANAgent } from '#lib/api/client.js';
-	import type { Device, LANDevice } from '#lib/api/types.js';
+	import type { DeviceDesktop, DeviceEditor } from '#lib/api/types.js';
 	import { levelText } from '#lib/device.js';
 	import AddAgent from '#lib/devices/AddAgent.svelte';
+	import { sshReady } from '#lib/devices/control.js';
+	import DesktopCard from '#lib/devices/DesktopCard.svelte';
+	import DeviceActions from '#lib/devices/DeviceActions.svelte';
 	import DeviceHistory from '#lib/devices/DeviceHistory.svelte';
+	import DiskCard from '#lib/devices/DiskCard.svelte';
+	import EditorCard from '#lib/devices/EditorCard.svelte';
 	import RunningNow from '#lib/devices/RunningNow.svelte';
+	import SSHCard from '#lib/devices/SSHCard.svelte';
 	import UsagePanel from '#lib/devices/UsagePanel.svelte';
 	import { ago, bytes, dateTime, percent, rate, ratio, shortDuration } from '#lib/format.js';
 	import type { HistoryRange } from '#lib/history.js';
 	import LANSettingsDialog from '#lib/lan/LANSettingsDialog.svelte';
+	import { lanMachine } from '#lib/lan/machine.js';
 	import WakeButton from '#lib/lan/WakeButton.svelte';
 	import { live } from '#lib/live.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -50,20 +59,9 @@
 		usageOpen = true;
 	}
 
-	/** The device as the panels that a tailnet device's page has take it. */
-	function measured(
-		d: LANDevice
-	): Pick<Device, 'id' | 'name' | 'measuredBy' | 'metrics' | 'docker' | 'ssh' | 'self'> {
-		// The hub sends it no pings, so it has no round trip to draw, as the hub itself.
-		return {
-			id: d.id,
-			name: d.name,
-			measuredBy: 'agent',
-			metrics: d.metrics,
-			docker: false,
-			self: true
-		};
-	}
+	// What the VS Code and desktop cards loaded, for the actions at the top.
+	let editor = $state.raw<DeviceEditor | null>(null);
+	let desktop = $state.raw<DeviceDesktop | null>(null);
 
 	async function revoke(mac: string) {
 		revoking = true;
@@ -99,6 +97,7 @@
 
 {#if device}
 	{@const d = device}
+	{@const machine = lanMachine(d)}
 	{@const m = d.metrics}
 	{@const limits = live.snapshot!.hub.thresholds}
 	{@const memory = ratio(m?.memory?.used, m?.memory?.total)}
@@ -119,8 +118,11 @@
 				{/if}
 			</p>
 		</div>
-		<AdminOnly>
-			<div class="flex flex-wrap items-center gap-1.5">
+		<div class="flex flex-wrap items-center gap-1.5">
+			{#if !d.deviceId}
+				<DeviceActions device={machine} {editor} {desktop} />
+			{/if}
+			<AdminOnly>
 				{#if !d.online}
 					<WakeButton mac={d.mac} name={d.name} size="sm" variant="secondary" />
 				{/if}
@@ -129,8 +131,8 @@
 					<Button variant="ghost" onclick={() => (revokeOpen = true)}>Revoke agent</Button>
 				{/if}
 				<Button variant="ghost" onclick={() => (editing = true)}>Edit</Button>
-			</div>
-		</AdminOnly>
+			</AdminOnly>
+		</div>
 	</div>
 
 	{#if d.deviceId}
@@ -182,16 +184,21 @@
 			</div>
 			<Card>
 				<div class="p-4">
-					<DeviceHistory device={measured(d)} bind:range onSelect={(ts) => showUsage('cpu', ts)} />
+					<!-- The hub sends it no pings, so it has no round trip to draw, as the hub itself. -->
+					<DeviceHistory
+						device={{ ...machine, self: true }}
+						bind:range
+						onSelect={(ts) => showUsage('cpu', ts)}
+					/>
 				</div>
 			</Card>
 			<div class="overflow-hidden rounded-lg border border-line">
 				<RunningNow
 					deviceId={d.id}
 					deviceName={d.name}
-					ssh={false}
-					sshUser=""
-					docker={false}
+					ssh={sshReady(d.ssh)}
+					sshUser={d.ssh?.user ?? ''}
+					docker={machine.docker}
 					units={[]}
 					{now}
 					onall={() => showUsage('cpu')}
@@ -235,6 +242,12 @@
 			</Card>
 		{/if}
 
+		{#if sshReady(d.ssh) && d.os !== 'windows'}
+			<div class="overflow-hidden rounded-lg border border-line">
+				<DiskCard device={machine} />
+			</div>
+		{/if}
+
 		<div class="grid items-start gap-4 lg:grid-cols-2">
 			<Card title="Local network">
 				<dl>
@@ -263,6 +276,14 @@
 					</dl>
 				</Card>
 			{/if}
+			{#if d.ssh}
+				<!-- Only admins get d.ssh. -->
+				<SSHCard device={machine} {now} />
+				{#if sshReady(d.ssh)}
+					<EditorCard device={machine} {now} bind:editor />
+					<DesktopCard device={machine} {now} bind:desktop />
+				{/if}
+			{/if}
 			{#if d.settings.notes}
 				<Card title="Your note">
 					<p class="p-4 text-[13px] leading-5 whitespace-pre-wrap text-fg-muted">
@@ -275,7 +296,7 @@
 
 	{#if m}
 		<UsagePanel
-			device={measured(d)}
+			device={machine}
 			bind:open={usageOpen}
 			bind:metric={usageMetric}
 			bind:at={usageAt}

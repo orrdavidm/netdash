@@ -253,7 +253,11 @@ func (h *handler) devicePageURL(deviceID string) string {
 	if base == "" {
 		return ""
 	}
-	return strings.TrimSuffix(base, "/") + "/devices/" + url.PathEscape(deviceID)
+	path := "/devices/" + url.PathEscape(deviceID)
+	if mac, ok := strings.CutPrefix(deviceID, lanID("")); ok {
+		path = "/devices/lan/" + url.PathEscape(mac)
+	}
+	return strings.TrimSuffix(base, "/") + path
 }
 
 // editorHeaders sets the headers every answer from an editor's port has.
@@ -716,7 +720,13 @@ func (h *handler) logEditorSession(k editorKey, actorName string, opened bool) {
 func (h *handler) deviceNameNow(id string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), eventTimeout)
 	defer cancel()
-	for _, d := range h.opts.Feed.latest(ctx).snap.Devices {
+	snap := h.opts.Feed.latest(ctx).snap
+	for _, d := range snap.Devices {
+		if d.ID == id {
+			return d.Name
+		}
+	}
+	for _, d := range snap.LAN {
 		if d.ID == id {
 			return d.Name
 		}

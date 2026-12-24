@@ -86,6 +86,9 @@ type FeedOptions struct {
 	// SSH says how Bield logs in to each machine, by access ID. It's nil
 	// if Bield doesn't.
 	SSH func() map[string]ssh.Access
+	// LANMachines returns the local network's machines that Bield can log
+	// in to (see ssh.Manager.LAN). It's nil if it can't.
+	LANMachines func() []tailnet.Device
 	// SSHChanged receives a value when SSH's answer changes.
 	SSHChanged <-chan struct{}
 	// Store holds the devices' settings and history. Required.
@@ -372,6 +375,9 @@ func (f *Feed) build(ctx context.Context) *published {
 	}
 	if f.opts.SSH != nil {
 		src.ssh = f.opts.SSH()
+		if f.opts.LANMachines != nil {
+			src.lanMachines = f.opts.LANMachines()
+		}
 	}
 	if f.opts.LAN != nil {
 		r := f.opts.LAN()

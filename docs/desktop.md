@@ -226,6 +226,8 @@ Then add `--guacd 127.0.0.1:4822` to Bield's command, or `BIELD_GUACD=127.0.0.1:
 
 Remote Desktop listens on port 3389 of the Windows machine. That's Windows; Bield only connects to it on the machine's tailnet address, from the hub. guacd can't reach the tailnet when Bield runs its own Tailscale node, so for each desktop Bield connects to Remote Desktop itself, listens on a new port on `127.0.0.1`, and tells guacd to connect there. It takes the first connection, within 30 seconds, and stops listening, and passes the bytes between it and Remote Desktop until either side closes. The traffic to the Windows machine is inside WireGuard, which is why guacd doesn't check Remote Desktop's own certificate, which Windows makes itself.
 
+A Windows machine on the [local network](ssh.md#machines-on-the-local-network) isn't behind WireGuard, so Bield reaches its Remote Desktop through its SSH access instead, whose host key an admin trusted. Set that up first. Nothing on the network sees the desktop or the password.
+
 ### Windows Home: TightVNC
 
 Windows Home can't host Remote Desktop, but it can run a VNC server. Once an admin gives Bield the password of [TightVNC](https://www.tightvnc.com/) 2.8 on the machine, Bield opens its desktop through TightVNC rather than Remote Desktop. TightVNC listens only on the machine itself, on `127.0.0.1` port 5900, and Bield reaches it over SSH, as it does a Mac's Screen Sharing. It doesn't need guacd. Bield doesn't install, update or set up TightVNC: you install it by hand, as below, and Bield only connects to it.

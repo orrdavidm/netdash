@@ -29,6 +29,7 @@ function snapshot(over: Partial<Snapshot> = {}): Snapshot {
 	return {
 		hub: { demo: false },
 		devices: [],
+		lan: [],
 		containers: [],
 		checks: [],
 		alerts: [],

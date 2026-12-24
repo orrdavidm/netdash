@@ -57,7 +57,7 @@ func (s *diskScans) put(key string, f disk.Folder) {
 // deviceDisk answers GET /api/devices/{id}/disk with the device's file
 // systems, from df over SSH.
 func (h *handler) deviceDisk(w http.ResponseWriter, r *http.Request) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -92,7 +92,7 @@ func (h *handler) deviceDisk(w http.ResponseWriter, r *http.Request) {
 // folders in a folder by size, from du over SSH. ?fresh=1 scans again
 // instead of answering with a scan Bield kept.
 func (h *handler) diskUsage(w http.ResponseWriter, r *http.Request) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return

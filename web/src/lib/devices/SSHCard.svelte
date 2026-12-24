@@ -1,7 +1,9 @@
 <!--
 	How Bield logs in to a device over SSH, for terminals, files and Docker:
 	how to set it up, and once it is, whether it works and what the machine
-	offers. Only admins see it.
+	offers. On the local network, where nothing vouches for a machine as
+	Tailscale does, an admin also says what it runs, and compares its host key
+	before Bield logs in. Only admins see it.
 -->
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -23,10 +25,18 @@
 	} from '#lib/api/client.js';
 	import type { Device, DeviceSSH, SSHSetup } from '#lib/api/types.js';
 	import { ago } from '#lib/format.js';
+	import { isLAN, machines } from '#lib/lan/machine.js';
 	import { live } from '#lib/live.svelte.js';
 	import type { Status } from '#lib/status.js';
 	import { tailnetIP } from '#lib/tailnet.js';
-	import { canOpen, commonSSHUser, parsePort, refusalText, sshStateLabel } from '#lib/terminal.js';
+	import {
+		canOpen,
+		commonSSHUser,
+		keyRefused,
+		parsePort,
+		refusalText,
+		sshStateLabel
+	} from '#lib/terminal.js';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { buttonClass } from '#lib/ui/button.js';
@@ -40,6 +50,7 @@
 	import Input from '#lib/ui/Input.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuItem from '#lib/ui/MenuItem.svelte';
+	import Select from '#lib/ui/Select.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import StatusDot from '#lib/ui/StatusDot.svelte';
 
@@ -65,8 +76,12 @@
 	/** What the admin typed in the User field, or null until they do. */
 	let typedUser = $state<string | null>(null);
 	// Until then, the user most machines use is likely the one for this one.
-	const suggestedUser = $derived(commonSSHUser(live.snapshot?.devices ?? []));
-	const windows = $derived(device.os === 'windows');
+	const suggestedUser = $derived(commonSSHUser(machines(live.snapshot)));
+	const lan = $derived(isLAN(device.id));
+	/** What the admin says a machine on the local network runs, or null until they do. */
+	let pickedOS = $state<string | null>(null);
+	const os = $derived(lan ? (pickedOS ?? (device.os || 'linux')) : device.os);
+	const windows = $derived(os === 'windows');
 	// Other machines' user names say nothing about a Windows account's.
 	const user = $derived(typedUser ?? (setUp || windows ? '' : suggestedUser));
 	let port = $state('22');
@@ -91,12 +106,13 @@
 	// The setup command, while it's shown.
 	$effect(() => {
 		const id = deviceId;
+		const runs = lan ? os : undefined;
 		if (setUp && !editing) {
 			return;
 		}
 		let current = true;
 		setupError = null;
-		getSSHSetup(id)
+		getSSHSetup(id, runs)
 			.then((s) => {
 				if (current) {
 					setup = s;
@@ -130,6 +146,7 @@
 		typedUser = ssh.user ?? '';
 		port = String(ssh.port ?? 22);
 		portError = null;
+		pickedOS = null;
 		editing = true;
 	}
 
@@ -141,8 +158,13 @@
 			return;
 		}
 		portError = null;
-		if (await run('save', () => putSSH(deviceId, { user: user.trim(), port: p }))) {
+		if (
+			await run('save', () =>
+				putSSH(deviceId, { user: user.trim(), port: p, os: lan ? os : undefined })
+			)
+		) {
 			editing = false;
+			pickedOS = null;
 		}
 	}
 
@@ -162,11 +184,18 @@
 		unchecked: 'unknown',
 		ok: 'online',
 		failing: 'offline',
-		'host-key-changed': 'offline'
+		'host-key-changed': 'offline',
+		'host-key-new': 'attention'
 	};
 
 	const address = $derived(ssh.hub ? '127.0.0.1' : (tailnetIP(device) ?? device.dnsName));
-	const mac = $derived(device.os === 'macOS');
+	const mac = $derived(os === 'macOS');
+	/** The command that shows the machine's own host keys, to compare. */
+	const keygen = $derived(
+		windows
+			? 'ssh-keygen -lf $env:ProgramData\\ssh\\ssh_host_ed25519_key.pub'
+			: 'for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $k; done'
+	);
 </script>
 
 {#snippet setupForm(submit: string, showPort = true)}
@@ -334,7 +363,7 @@
 				? "Terminals and files on this machine go over SSH, with Bield's own key."
 				: 'Set up access for terminal and files on this machine.'
 			: setUp
-				? "Terminals, files and Docker on this machine go over SSH, with Tailscale SSH or Bield's own key."
+				? `Terminals, files and Docker on this machine go over SSH, with ${lan ? '' : 'Tailscale SSH or '}Bield's own key.`
 				: 'Set up access for terminal, files and Docker on this machine.'}
 	>
 		{#snippet actions()}
@@ -345,9 +374,11 @@
 							<Ellipsis class="size-4" />
 						</IconButton>
 					{/snippet}
-					<MenuItem onSelect={startEditing}>Change user or port</MenuItem>
+					<MenuItem onSelect={startEditing}>
+						Change {lan ? 'user, port or system' : 'user or port'}
+					</MenuItem>
 					<!-- A changed key has its own button, which pins the key that was offered. -->
-					{#if ssh.hostKey && ssh.state !== 'host-key-changed'}
+					{#if ssh.hostKey && !keyRefused(ssh)}
 						<MenuItem onSelect={() => ask('reset')}>Forget the host key</MenuItem>
 					{/if}
 					<MenuItem danger onSelect={() => ask('remove')}>Remove access</MenuItem>
@@ -360,10 +391,54 @@
 				{#if device.tailscaleSsh && !ssh.hub && !setUp}
 					{@render tailscaleSetup()}
 				{:else}
+					{#if lan}
+						<div class="mb-4 space-y-2 text-[13px] text-fg-muted">
+							<Field label="{device.name} runs">
+								<Select
+									value={os}
+									onchange={(e) => (pickedOS = e.currentTarget.value)}
+									class="w-40"
+								>
+									<option value="linux">Linux</option>
+									<option value="macOS">macOS</option>
+									<option value="windows">Windows</option>
+									<option value="freebsd">FreeBSD</option>
+								</Select>
+							</Field>
+							{#if os === 'linux'}
+								<p class="text-[12px] text-fg-subtle">
+									It needs an SSH server. If it has none, on Debian and Ubuntu, <code
+										class="font-mono text-fg"
+									>
+										sudo apt install openssh-server
+									</code> adds one.
+								</p>
+							{/if}
+						</div>
+					{/if}
 					{@render steps()}
 				{/if}
 			</div>
 		{:else}
+			{#if ssh.state === 'host-key-new'}
+				<div class="space-y-2.5 border-b border-amber/25 bg-amber/5 px-4 py-3 text-[13px]">
+					<p class="flex items-center gap-2 font-medium text-amber-fg">
+						<ShieldAlert class="size-4" /> Is this {device.name}?
+					</p>
+					<p class="text-fg-muted">
+						Bield won't log in until you say so. The machine at {address} offered this host key:
+					</p>
+					<p class="font-mono text-[11.5px] break-all text-fg">{ssh.offeredKey}</p>
+					<p class="text-fg-muted">
+						Run this on {device.name} itself{windows ? ', in PowerShell' : ''}. One of the lines has
+						to show the same fingerprint:
+					</p>
+					<CodeLine command={keygen} />
+					<Button size="sm" disabled={!ssh.offeredKey} onclick={() => ask('trust')}>
+						It's the same, trust it
+					</Button>
+				</div>
+			{/if}
 			{#if ssh.state === 'host-key-changed'}
 				<div class="space-y-2 border-b border-red/30 bg-red/5 px-4 py-3 text-[13px]">
 					<p class="flex items-center gap-2 font-medium text-red-fg">
@@ -425,7 +500,11 @@
 				</DataRow>
 				<DataRow label="Login" copy="{ssh.user}@{address}">{ssh.user}@{address}:{ssh.port}</DataRow>
 				<DataRow label="Host key" copy={ssh.hostKey}>
-					{ssh.hostKey ? `${ssh.hostKey.slice(0, 22)}…` : 'pinned at the first login'}
+					{ssh.hostKey
+						? `${ssh.hostKey.slice(0, 22)}…`
+						: lan
+							? 'not trusted yet'
+							: 'pinned at the first login'}
 				</DataRow>
 				{#if !windows}
 					<DataRow label="tmux">
@@ -493,8 +572,13 @@
 		</p>
 	{:else if confirm === 'reset'}
 		<p class="text-[13px] text-fg-muted">
-			Bield forgets the key it pinned for {device.name}, and pins whichever key the machine offers
-			at its next login. Only do this if you know the machine's key was meant to change.
+			{#if lan}
+				Bield forgets the key it pinned for {device.name}, and doesn't log in until you trust the
+				one it offers next.
+			{:else}
+				Bield forgets the key it pinned for {device.name}, and pins whichever key the machine offers
+				at its next login. Only do this if you know the machine's key was meant to change.
+			{/if}
 		</p>
 	{:else}
 		<div class="space-y-3 text-[13px] text-fg-muted">
@@ -506,11 +590,7 @@
 			</p>
 			<p>
 				Compare it with the machine's own, which
-				<code class="font-mono text-[12px] text-fg">
-					{windows
-						? 'ssh-keygen -lf $env:ProgramData\\ssh\\ssh_host_ed25519_key.pub'
-						: 'ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub'}
-				</code>
+				<code class="font-mono text-[12px] text-fg">{keygen}</code>
 				shows there. If the machine offers another key by the time you confirm, Bield refuses and shows
 				you the new one.
 			</p>

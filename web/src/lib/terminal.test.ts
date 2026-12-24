@@ -132,6 +132,11 @@ describe('canOpen', () => {
 			device: device('laptop', { ...ok, state: 'host-key-changed' }),
 			want: false
 		},
+		{
+			name: 'host key not trusted yet',
+			device: device('nas', { ...ok, state: 'host-key-new' }),
+			want: false
+		},
 		{ name: 'not set up', device: device('laptop', { state: 'not-set-up' }), want: false },
 		{ name: 'no SSH', device: device('phone'), want: false }
 	])('$name', ({ device, want }) => {

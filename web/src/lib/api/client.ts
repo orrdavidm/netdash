@@ -282,9 +282,12 @@ function sshPath(id: string, rest = ''): string {
 	return `devices/${encodeURIComponent(id)}/ssh${rest}`;
 }
 
-/** How to let Bield log in to a device over SSH. Admins only. */
-export function getSSHSetup(id: string): Promise<SSHSetup> {
-	return request('GET', sshPath(id));
+/**
+ * How to let Bield log in to a device over SSH. For one on the local
+ * network, `os` is what it runs. Admins only.
+ */
+export function getSSHSetup(id: string, os?: string): Promise<SSHSetup> {
+	return request('GET', sshPath(id, os ? `?os=${encodeURIComponent(os)}` : ''));
 }
 
 /** Sets up how Bield logs in to a device, and says so in a toast. Admins only. */

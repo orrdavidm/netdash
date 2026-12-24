@@ -70,6 +70,8 @@ type sources struct {
 	// lan is what Bield read of the devices on the local network, or nil if
 	// it doesn't read them.
 	lan *lan.Reading
+	// lanMachines are the ones Bield can log in to over SSH.
+	lanMachines []tailnet.Device
 	// lanAgents says that agents can report over the home network.
 	lanAgents bool
 }
@@ -133,6 +135,9 @@ func newSnapshot(src sources, now time.Time) (Snapshot, []machine) {
 		out.LAN, links = newLAN(*r, peers, src.settings)
 		out.Hub.LANAgents = src.lanAgents
 		machines = measureLAN(out.LAN, src, now)
+		if src.ssh != nil {
+			addLANSSH(out.LAN, src)
+		}
 	}
 
 	st := s.Status

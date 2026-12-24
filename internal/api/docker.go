@@ -51,7 +51,7 @@ type dockerTarget struct {
 // dockerOf finds the Docker of the device in the path. If it can't, it
 // answers with why, and returns nil.
 func (h *handler) dockerOf(w http.ResponseWriter, r *http.Request) *dockerTarget {
-	d, hid, ok := h.device(r)
+	d, hid, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return nil

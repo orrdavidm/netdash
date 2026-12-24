@@ -163,7 +163,7 @@ func (h *handler) connectRDP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = nc.SetReadDeadline(time.Time{})
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		refuse(http.StatusNotFound)
 		return

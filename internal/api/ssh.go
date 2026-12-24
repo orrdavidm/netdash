@@ -32,7 +32,7 @@ func newDeviceSSH(d tailnet.Device, self bool, bield tailnet.Device, access map[
 
 // sshOf returns how Bield logs in to the device with an ID, as it is now.
 func (h *handler) sshOf(id string) *DeviceSSH {
-	d, _, ok := h.deviceByID(id)
+	d, _, ok := h.sshMachineByID(id)
 	if !ok {
 		return &DeviceSSH{State: SSHStateNotSetUp}
 	}
@@ -64,17 +64,17 @@ func (h *handler) sshError(w http.ResponseWriter, r *http.Request, err error) bo
 func sshStatus(err error) (int, bool) {
 	var ce *ssh.ConnectError
 	switch {
-	case errors.Is(err, ssh.ErrNoDevice), errors.Is(err, ssh.ErrNoSession):
+	case errors.Is(err, ssh.ErrNoDevice), errors.Is(err, ssh.ErrNoLANDevice), errors.Is(err, ssh.ErrNoSession):
 		return http.StatusNotFound, true
 	case errors.Is(err, ssh.ErrStarting):
 		return http.StatusServiceUnavailable, true
-	case errors.Is(err, ssh.ErrNotSetUp), errors.Is(err, ssh.ErrOffline), errors.Is(err, ssh.ErrHostKeyChange),
+	case errors.Is(err, ssh.ErrNotSetUp), errors.Is(err, ssh.ErrOffline), errors.Is(err, ssh.ErrHostKeyChange), errors.Is(err, ssh.ErrHostKeyNew),
 		errors.Is(err, ssh.ErrNoTmux), errors.Is(err, ssh.ErrNoChangedKey), errors.Is(err, ssh.ErrOfferedKeyChanged),
 		errors.Is(err, ssh.ErrNoSFTP), errors.Is(err, ssh.ErrNoLoginShell):
 		return http.StatusConflict, true
 	case errors.As(err, &ce), errors.Is(err, ssh.ErrTmux), errors.Is(err, ssh.ErrShell), errors.Is(err, context.DeadlineExceeded):
 		return http.StatusBadGateway, true
-	case errors.Is(err, ssh.ErrUnsupported), errors.Is(err, ssh.ErrWindows), errors.Is(err, ssh.ErrNotHub), errors.Is(err, ssh.ErrBadUser),
+	case errors.Is(err, ssh.ErrUnsupported), errors.Is(err, ssh.ErrWindows), errors.Is(err, ssh.ErrNotHub), errors.Is(err, ssh.ErrBadUser), errors.Is(err, ssh.ErrBadOS),
 		errors.Is(err, ssh.ErrBadPort), errors.Is(err, ssh.ErrBadSession), errors.Is(err, ssh.ErrBadDir), errors.Is(err, ssh.ErrBadArg):
 		return http.StatusBadRequest, true
 	}
@@ -82,9 +82,17 @@ func sshStatus(err error) (int, bool) {
 }
 
 // sshSetup answers GET /api/devices/{id}/ssh with how to let Bield log in
-// to the device.
+// to the device. For one on the local network, ?os= says what it runs.
 func (h *handler) sshSetup(w http.ResponseWriter, r *http.Request) {
-	s, err := h.opts.SSH.Setup(r.PathValue("id"))
+	var (
+		s   ssh.Setup
+		err error
+	)
+	if id := r.PathValue("id"); isLANID(id) {
+		s, err = h.opts.SSH.SetupLAN(id, r.URL.Query().Get("os"))
+	} else {
+		s, err = h.opts.SSH.Setup(id)
+	}
 	if h.sshError(w, r, err) {
 		return
 	}
@@ -110,7 +118,12 @@ func (h *handler) setSSH(w http.ResponseWriter, r *http.Request) {
 		body.Port = ssh.DefaultPort
 	}
 	before := h.sshOf(id)
-	_, err := h.opts.SSH.SetUp(r.Context(), id, body.User, body.Port, callerOf(r).login())
+	var err error
+	if isLANID(id) {
+		_, err = h.opts.SSH.SetUpLAN(r.Context(), id, body.OS, body.User, body.Port, callerOf(r).login())
+	} else {
+		_, err = h.opts.SSH.SetUp(r.Context(), id, body.User, body.Port, callerOf(r).login())
+	}
 	if h.sshError(w, r, err) {
 		return
 	}
@@ -184,9 +197,13 @@ func (h *handler) resetHostKey(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.opts.SSH.ResetHostKey(r.Context(), id); h.sshError(w, r, err) {
 		return
 	}
+	next := "trusts the key it offers next"
+	if isLANID(id) {
+		next = "waits for an admin to trust the key it offers next"
+	}
 	h.logEvent(r, store.Event{
 		Level: string(EventLevelWarning), Kind: string(EventKindSSH), DeviceID: id, Actor: callerOf(r).login(),
-		Message: "Reset the SSH host key of " + h.deviceName(r, id) + ", so Bield trusts the key it offers next",
+		Message: "Reset the SSH host key of " + h.deviceName(r, id) + ", so Bield " + next,
 	})
 	h.writeJSON(w, r, http.StatusOK, h.sshOf(id))
 }

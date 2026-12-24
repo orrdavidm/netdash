@@ -178,7 +178,7 @@ exit $code`
 // Bield logs in as. The device enrolls from its own node like any other, so
 // it has to reach Bield on the tailnet.
 func (h *handler) installAgent(w http.ResponseWriter, r *http.Request) {
-	d, historyID, ok := h.device(r)
+	d, historyID, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -187,12 +187,24 @@ func (h *handler) installAgent(w http.ResponseWriter, r *http.Request) {
 		h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: measuresItself})
 		return
 	}
+	if isLANID(d.ID) && h.opts.HomeURL == "" {
+		h.writeJSON(w, r, http.StatusConflict, ErrorBody{Error: noHomeNetwork})
+		return
+	}
 	if h.sshOf(d.ID).State == SSHStateNotSetUp {
 		// Before it makes a code that nothing would use.
 		h.sshError(w, r, ssh.ErrNotSetUp)
 		return
 	}
-	code, _, err := h.opts.Store.NewEnrollmentCode(r.Context(), callerOf(r).login(), time.Now())
+	var (
+		code string
+		err  error
+	)
+	if isLANID(d.ID) {
+		code, _, err = h.opts.Store.NewLANEnrollmentCode(r.Context(), d.ID, callerOf(r).login(), time.Now())
+	} else {
+		code, _, err = h.opts.Store.NewEnrollmentCode(r.Context(), callerOf(r).login(), time.Now())
+	}
 	if err != nil {
 		h.fail(w, r, "make an enrollment code", err)
 		return
@@ -207,7 +219,7 @@ func (h *handler) installAgent(w http.ResponseWriter, r *http.Request) {
 // uninstallAgent answers POST /api/devices/{id}/agent/uninstall, which
 // removes the agent from the device over SSH, for the user Bield logs in as.
 func (h *handler) uninstallAgent(w http.ResponseWriter, r *http.Request) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -229,6 +241,9 @@ func (h *handler) onWindows(d tailnet.Device) bool {
 // over SSH, in PowerShell on Windows. what is "install" or "uninstall".
 func (h *handler) runOnDevice(w http.ResponseWriter, r *http.Request, d tailnet.Device, what, path string) {
 	base := h.tailnetURL(r)
+	if isLANID(d.ID) {
+		base = h.opts.HomeURL
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), remoteTimeout)
 	defer cancel()
 	var (

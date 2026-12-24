@@ -19,6 +19,7 @@
 	import VolumesTab from '#lib/docker/VolumesTab.svelte';
 	import { Persisted } from '#lib/files/persisted.svelte.js';
 	import { bytes, percent } from '#lib/format.js';
+	import { machines } from '#lib/lan/machine.js';
 	import { live } from '#lib/live.svelte.js';
 	import { crumb } from '#lib/shell/header.svelte.js';
 	import Card from '#lib/ui/Card.svelte';
@@ -33,7 +34,7 @@
 	const uid = $props.id();
 
 	/** The machines whose Docker Bield can read. */
-	const devices = $derived((live.snapshot?.devices ?? []).filter((d) => d.docker));
+	const devices = $derived(machines(live.snapshot).filter((d) => d.docker));
 	/** The device in ?device=, or else the first. */
 	const device = $derived.by((): Device | undefined => {
 		const wanted = page.url.searchParams.get('device');

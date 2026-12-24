@@ -10,7 +10,7 @@ Bield normally knows only the machines on your tailnet. With a Firewalla router,
 - **Offline alerts** for devices that aren't on the tailnet, when Firewalla hasn't seen one for the offline threshold in Settings. They're off by default, since phones and TVs come and go: turn them on per device in its settings. A device that's on the tailnet keeps the tailnet's offline alert.
 - **Wake-on-LAN**: admins can wake an offline device from the Local network page, from a tailnet device's page, or with `bield lan wake <host>`. Each wake goes in the activity log.
 
-Viewers see the list too. Changing a device's settings and waking it are for admins.
+Viewers see the list too. Changing a device's settings, waking it and [logging in to it over SSH](ssh.md#machines-on-the-local-network) are for admins.
 
 ## Setting it up
 
@@ -59,6 +59,6 @@ Bield only ever sends GET requests with the token, but the token itself can do m
 
 ## What it doesn't do
 
-- It measures only the LAN devices that run [the agent](home.md#agents-without-tailscale), which needs the home network turned on. Terminals, files and Docker still need the device on the tailnet, with SSH.
+- It measures only the LAN devices that run [the agent](home.md#agents-without-tailscale), which needs the home network turned on. Terminals, files, Docker, VS Code and desktops need [SSH access](ssh.md#machines-on-the-local-network), which is off until an admin sets it up on the device's page.
 - It doesn't scan the network itself. A device Firewalla doesn't see isn't listed.
 - It doesn't change anything on the Firewalla.

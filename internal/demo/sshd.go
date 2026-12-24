@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/manasseh-fikadu/bield/internal/ssh/sshtest"
@@ -19,10 +21,13 @@ type sshd struct {
 	d       *Demo
 	servers map[string]*sshtest.Server // by tailnet address
 	hub     *sshtest.Server
+	// mediaBox is the one on the local network.
+	mediaBox *sshtest.Server
 }
 
 func newSSHD(d *Demo) *sshd {
-	s := &sshd{d: d, servers: map[string]*sshtest.Server{}}
+	s := &sshd{d: d, servers: map[string]*sshtest.Server{}, mediaBox: sshtest.New()}
+	s.servers[mediaBoxIP.String()] = s.mediaBox
 	for i, m := range d.machines {
 		if !m.ssh && i != 0 {
 			continue
@@ -39,7 +44,7 @@ func newSSHD(d *Demo) *sshd {
 
 // listen makes each server say what its machine has.
 func (s *sshd) listen() {
-	for _, m := range s.d.machines {
+	for _, m := range append(slices.Clone(s.d.machines), s.d.mediaBox) {
 		srv := s.servers[m.ip4.String()]
 		if srv == nil {
 			continue
@@ -68,8 +73,16 @@ func (s *sshd) route(ctx context.Context, network, addr string) (net.Conn, error
 	return sshtest.Route(s.servers)(ctx, network, addr)
 }
 
-// dialLocal connects to the SSH server of the machine Bield runs on.
+// dialLocal connects to the SSH server of the machine Bield runs on, or of
+// one on the local network.
 func (s *sshd) dialLocal(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && ip.IsPrivate() {
+		return s.route(ctx, network, addr)
+	}
 	return s.hub.Dial(ctx, network, addr)
 }
 
@@ -96,7 +109,7 @@ func (d *Demo) AuthorizeSSH(line string) {
 }
 
 // DialLocal connects to an address on the machine Bield pretends to run on,
-// such as its SSH server, for ssh.Options.
+// such as its SSH server, or on its local network, for ssh.Options.
 func (d *Demo) DialLocal(ctx context.Context, network, addr string) (net.Conn, error) {
 	return d.sshd.dialLocal(ctx, network, addr)
 }

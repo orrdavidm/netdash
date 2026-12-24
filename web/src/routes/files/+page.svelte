@@ -8,15 +8,23 @@
 	import type { Device } from '#lib/api/types.js';
 	import SetUpAccess from '#lib/devices/SetUpAccess.svelte';
 	import FileBrowser from '#lib/files/FileBrowser.svelte';
+	import { machines } from '#lib/lan/machine.js';
+	import { devicePath } from '#lib/lan/path.js';
 	import { live } from '#lib/live.svelte.js';
 	import { crumb } from '#lib/shell/header.svelte.js';
-	import { canOpen, listedDeviceId, terminalDevices } from '#lib/terminal.js';
+	import {
+		canOpen,
+		closedTitle,
+		keyRefused,
+		listedDeviceId,
+		terminalDevices
+	} from '#lib/terminal.js';
 	import Card from '#lib/ui/Card.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import Select from '#lib/ui/Select.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 
-	const all = $derived(live.snapshot?.devices ?? []);
+	const all = $derived(machines(live.snapshot));
 	/** The machines Bield can log in to, which is also where it can open their files. */
 	const devices = $derived(terminalDevices(all));
 	/**
@@ -72,7 +80,7 @@
 				<EmptyState title="No machine has SSH access yet" icon={FolderOpen}>
 					Bield needs SSH access to a machine first. On the machine it runs on, that takes one
 					click.
-					<SetUpAccess devices={all} />
+					<SetUpAccess devices={live.snapshot.devices} />
 				</EmptyState>
 			</Card>
 		</div>
@@ -80,21 +88,16 @@
 		<div class="p-4 sm:p-6">
 			{@render picker()}
 			<Card class="mt-3">
-				<EmptyState
-					title={device.ssh?.state === 'host-key-changed'
-						? `${device.name}'s host key changed`
-						: `${device.name} is offline`}
-					icon={ShieldAlert}
-				>
-					{#if device.ssh?.state === 'host-key-changed'}
-						Bield won't log in until an admin trusts the new key, on <a
-							href="{resolve('/devices/[id]', { id: device.id })}#ssh"
+				<EmptyState title={closedTitle(device)} icon={ShieldAlert}>
+					{#if keyRefused(device.ssh)}
+						Bield won't log in until an admin trusts the key it offers, on <a
+							href="{devicePath(device.id)}#ssh"
 							class="text-fg underline underline-offset-4"
 						>
 							its page
 						</a>.
 					{:else}
-						Files open again once it's back on the tailnet.
+						Files open again once it's back on the network.
 					{/if}
 				</EmptyState>
 			</Card>

@@ -16,9 +16,13 @@
 	import type { Device, TerminalSessions } from '#lib/api/types.js';
 	import SetUpAccess from '#lib/devices/SetUpAccess.svelte';
 	import { ago, plural } from '#lib/format.js';
+	import { machines } from '#lib/lan/machine.js';
+	import { devicePath } from '#lib/lan/path.js';
 	import { live } from '#lib/live.svelte.js';
 	import {
 		canOpen,
+		closedTitle,
+		keyRefused,
 		extraKeys,
 		listedDeviceId,
 		loadTabs,
@@ -44,7 +48,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import StatusDot from '#lib/ui/StatusDot.svelte';
 
-	const all = $derived(live.snapshot?.devices ?? []);
+	const all = $derived(machines(live.snapshot));
 	const devices = $derived(terminalDevices(all));
 	const now = $derived(live.snapshot ? Date.parse(live.snapshot.generatedAt) : Date.now());
 	/**
@@ -358,7 +362,7 @@
 		<Card>
 			<EmptyState title="No machine has SSH access yet" icon={SquareTerminal}>
 				Bield needs SSH access to a machine first. On the machine it runs on, that takes one click.
-				<SetUpAccess devices={all} />
+				<SetUpAccess devices={live.snapshot.devices} />
 			</EmptyState>
 		</Card>
 	{:else if tabs.length === 0}
@@ -375,21 +379,16 @@
 					</Button>
 				</EmptyState>
 			{:else}
-				<EmptyState
-					title={device.ssh?.state === 'host-key-changed'
-						? `${device.name}'s host key changed`
-						: `${device.name} is offline`}
-					icon={ShieldAlert}
-				>
-					{#if device.ssh?.state === 'host-key-changed'}
-						Bield won't log in until an admin trusts the new key, on <a
-							href="{resolve('/devices/[id]', { id: device.id })}#ssh"
+				<EmptyState title={closedTitle(device)} icon={ShieldAlert}>
+					{#if keyRefused(device.ssh)}
+						Bield won't log in until an admin trusts the key it offers, on <a
+							href="{devicePath(device.id)}#ssh"
 							class="text-fg underline underline-offset-4"
 						>
 							its page
 						</a>.
 					{:else}
-						Terminals open again once it's back on the tailnet.
+						Terminals open again once it's back on the network.
 					{/if}
 				</EmptyState>
 			{/if}

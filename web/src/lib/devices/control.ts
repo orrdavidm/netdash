@@ -1,6 +1,7 @@
 // Stopping and restarting what runs on a device, from its usage: containers
 // through Docker, and services and processes over SSH.
 
+import { keyRefused } from '#lib/terminal.js';
 import type { DeviceSSH, DockerContainerRow, UsageGroup, UsageProc } from '#lib/api/types.js';
 import { groupName } from '#lib/usage.js';
 
@@ -28,7 +29,7 @@ export function actionsFor(target: ControlTarget, termSent = false): ControlActi
 
 /** Whether Bield can log in to a device over SSH, as services and processes need. */
 export function sshReady(ssh: DeviceSSH | undefined): boolean {
-	return !!ssh && ssh.state !== 'not-set-up' && ssh.state !== 'host-key-changed';
+	return !!ssh && ssh.state !== 'not-set-up' && !keyRefused(ssh);
 }
 
 /** Whether a target needs SSH, rather than Docker. */

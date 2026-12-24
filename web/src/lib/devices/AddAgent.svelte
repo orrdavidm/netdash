@@ -63,22 +63,23 @@
 	/** Counts the codes asked for, so an answer that comes late is dropped. */
 	let asked = 0;
 
+	const target = $derived(lan ?? device);
 	// Bield can run the install on a device it's logged in to.
-	const overSSH = $derived(device?.ssh?.state === 'ok' && !viaHome ? device.ssh : null);
+	const overSSH = $derived(!viaHome && target?.ssh?.state === 'ok' ? target.ssh : null);
 	/** Whether the device can report over the home network in place of the tailnet. */
 	const homeToo = $derived(!!device?.lan && !!live.snapshot?.hub.lanAgents);
 
 	async function installOverSSH() {
-		if (!device) {
+		if (!target) {
 			return;
 		}
 		installing = true;
 		ran = null;
 		try {
-			ran = await installAgentOverSSH(device.id);
+			ran = await installAgentOverSSH(target.id);
 			if (ran.ok) {
 				// The dialog may go once the device has an agent.
-				toast(`Installed the agent on ${device.name}`);
+				toast(`Installed the agent on ${target.name}`);
 			}
 		} catch {
 			// The client showed the error as a toast.
@@ -171,10 +172,10 @@
 	{:else if !code}
 		<Skeleton class="h-10" />
 	{:else}
-		{#if device && overSSH}
+		{#if target && overSSH}
 			<div class="mb-4 space-y-2 rounded-lg border border-line bg-canvas p-3">
 				<p class="text-[13px] text-fg-muted">
-					Bield can log in to {device.name} as
+					Bield can log in to {target.name} as
 					<span class="font-mono text-fg">{overSSH.user}</span>
 					{#if overSSH.method === 'tailscale'}with Tailscale SSH{/if}
 					and install it there, with no command to copy.

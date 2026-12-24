@@ -67,7 +67,7 @@ var closedSaying = map[string]string{
 // deviceDesktop answers GET /api/devices/{id}/desktop with whether the
 // device's desktop can open. It asks the device over SSH.
 func (h *handler) deviceDesktop(w http.ResponseWriter, r *http.Request) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -342,7 +342,7 @@ func (h *handler) removeVirtual(w http.ResponseWriter, r *http.Request) {
 // access ID, or answers the request and returns false. windows lets it be a
 // Windows machine, whose desktop needs no SSH.
 func (h *handler) desktopDevice(w http.ResponseWriter, r *http.Request, windows bool) (string, string, bool) {
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		h.notFound(w, r)
 		return "", "", false
@@ -433,7 +433,7 @@ func (h *handler) connectDesktop(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 	}
 
-	d, _, ok := h.device(r)
+	d, _, ok := h.sshMachine(r)
 	if !ok {
 		refuse("No device with this ID is on the tailnet")
 		return

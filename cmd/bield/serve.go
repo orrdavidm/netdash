@@ -260,6 +260,15 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	wg.Go(func() { poller.Run(ctx) })
 	// SSH reaches peers through the node, and the machine Bield runs on
 	// through its loopback address.
+	// It also reaches the local network's machines, which it asks for only
+	// once it runs, after their collector does.
+	var devices *lan.Collector
+	if world != nil {
+		lanSource = world.LAN()
+	}
+	if lanSource != nil {
+		devices = lan.NewCollector(lan.Options{Source: lanSource, Logger: logger})
+	}
 	sshOpts := ssh.Options{
 		KeyDir:   filepath.Join(cfg.DataDir, "ssh"),
 		Store:    st,
@@ -270,6 +279,11 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	}
 	if world != nil {
 		sshOpts.DialLocal, sshOpts.HostMode = world.DialLocal, true
+	}
+	if devices != nil {
+		sshOpts.LAN = func() []tailnet.Device {
+			return api.LANMachines(devices.Reading(), poller.Snapshot(), registry.Reports())
+		}
 	}
 	remote := ssh.NewManager(sshOpts)
 	if err := remote.Load(ctx); err != nil {
@@ -298,6 +312,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 			Remote:  remote,
 			Store:   st,
 			Tailnet: poller.Snapshot,
+			LAN:     remote.LAN,
 			Listen:  node.ListenPort,
 			Ports:   editor.Ports{First: cfg.EditorPorts.First, Last: cfg.EditorPorts.Last},
 			Logger:  logger,
@@ -342,6 +357,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 		Checks:         runner,
 		Alerts:         engine,
 		SSH:            remote.Access,
+		LANMachines:    remote.LAN,
 		SSHChanged:     remote.Changes(),
 		Store:          st,
 		Settings:       prefs,
@@ -388,7 +404,7 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	fleet := docker.NewFleet(localDocker, remote.DialDocker)
 	defer fleet.Close()
 	sampler := docker.NewSampler(docker.SamplerOptions{
-		Targets: func() []docker.Target { return dockerTargets(fleet, poller.Snapshot(), remote.Access()) },
+		Targets: func() []docker.Target { return dockerTargets(fleet, poller.Snapshot(), remote.LAN(), remote.Access()) },
 		Record:  st.AddContainerMetrics,
 		Logger:  logger,
 	})
@@ -411,12 +427,10 @@ func runServe(ctx context.Context, cfg config.Config, stderr io.Writer, open ope
 	var wake func(context.Context, string) error
 	homeAddr := homeURL(cfg)
 	if world != nil {
-		lanSource = world.LAN()
 		// The demo's devices are made up, and the API refuses to wake them.
 		homeAddr = "https://bield.home.example.com"
 	}
-	if lanSource != nil {
-		devices := lan.NewCollector(lan.Options{Source: lanSource, Logger: logger})
+	if devices != nil {
 		wg.Go(func() { devices.Run(ctx) })
 		feedOpts.LAN, feedOpts.LANChanged = devices.Reading, devices.Changes()
 		feedOpts.LANAgents = homeAddr != ""
@@ -580,7 +594,7 @@ func newLANSource(cfg config.Config) (lan.Source, error) {
 // dockerTargets returns the machines whose containers Bield records the use
 // of: the one it runs on, if it has Docker, and the online ones whose SSH
 // access found a Docker it can use.
-func dockerTargets(fleet *docker.Fleet, snap tailnet.Snapshot, access map[string]ssh.Access) []docker.Target {
+func dockerTargets(fleet *docker.Fleet, snap tailnet.Snapshot, local []tailnet.Device, access map[string]ssh.Access) []docker.Target {
 	var out []docker.Target
 	if h, err := fleet.Host(store.HubID); err == nil {
 		out = append(out, docker.Target{ID: store.HubID, Host: h})
@@ -588,7 +602,7 @@ func dockerTargets(fleet *docker.Fleet, snap tailnet.Snapshot, access map[string
 	if snap.Status == nil {
 		return out
 	}
-	for _, d := range snap.Status.Peers {
+	for _, d := range slices.Concat(snap.Status.Peers, local) {
 		a := access[d.ID]
 		// In embedded mode, the machine Bield runs on is a peer too, which
 		// was added already.

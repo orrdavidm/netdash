@@ -17,6 +17,8 @@
 	import GuacView from '#lib/desktop/GuacView.svelte';
 	import RdpView from '#lib/desktop/RdpView.svelte';
 	import { Persisted } from '#lib/files/persisted.svelte.js';
+	import { isLAN, machines } from '#lib/lan/machine.js';
+	import { devicePath } from '#lib/lan/path.js';
 	import { live } from '#lib/live.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -31,10 +33,8 @@
 	import Textarea from '#lib/ui/Textarea.svelte';
 
 	const deviceId = $derived(page.url.searchParams.get('device'));
-	const device = $derived(live.snapshot?.devices.find((d) => d.id === deviceId));
-	const devicePage = $derived(
-		deviceId ? `${resolve('/devices/[id]', { id: deviceId })}#desktop` : resolve('/devices')
-	);
+	const device = $derived(machines(live.snapshot).find((d) => d.id === deviceId));
+	const devicePage = $derived(deviceId ? `${devicePath(deviceId)}#desktop` : resolve('/devices'));
 
 	let view = $state<DesktopView | RdpView | GuacView>();
 	let status = $state<DesktopStatus>({ state: 'connecting' });
@@ -189,7 +189,7 @@
 		description={mac
 			? "The Mac's screen, through Screen Sharing over SSH."
 			: windows
-				? 'The Windows desktop, through Remote Desktop and guacd over the tailnet.'
+				? `The Windows desktop, through Remote Desktop and guacd over ${isLAN(deviceId ?? '') ? 'SSH' : 'the tailnet'}.`
 				: virtual
 					? 'A virtual desktop on the device, through Xvnc over SSH. It keeps running when you close this page.'
 					: `The screen of the desktop someone is logged in to, through ${server || 'x11vnc'}${rdp ? ' (RDP)' : ''} over SSH.`}

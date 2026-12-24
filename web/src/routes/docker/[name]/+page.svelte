@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Detail from '#lib/docker/detail/Detail.svelte';
+	import { machines } from '#lib/lan/machine.js';
 	import { live } from '#lib/live.svelte.js';
 	import { crumb } from '#lib/shell/header.svelte.js';
 	import { listedDeviceId, terminalDevices } from '#lib/terminal.js';
@@ -20,13 +21,13 @@
 	// object would start over. The page keeps to a name and a flag, which stay equal from one
 	// snapshot to the next.
 	const deviceId = $derived(page.url.searchParams.get('device') ?? '');
-	const deviceName = $derived(live.snapshot?.devices.find((d) => d.id === deviceId)?.name);
+	const deviceName = $derived(machines(live.snapshot).find((d) => d.id === deviceId)?.name);
 	const name = $derived(page.params.name ?? '');
 
 	crumb(() => name);
 	/** Whether Files can open this machine, which a path in a mount or a compose project needs. */
 	const filesReady = $derived.by(() => {
-		const all = live.snapshot?.devices ?? [];
+		const all = machines(live.snapshot);
 		const listed = listedDeviceId(all, deviceId);
 		return terminalDevices(all).some((d) => d.id === listed);
 	});

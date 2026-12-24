@@ -14,6 +14,7 @@
 	import { getEvents } from '#lib/api/client.js';
 	import type { CollectorState, Event, EventKind } from '#lib/api/types.js';
 	import { ago, dateTime } from '#lib/format.js';
+	import { devicePath } from '#lib/lan/path.js';
 	import { live } from '#lib/live.svelte.js';
 	import type { Status } from '#lib/status.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -29,6 +30,7 @@
 
 	const admin = $derived(isAdmin(page.data.me));
 	const devices = $derived(live.snapshot?.devices ?? []);
+	const lan = $derived(live.snapshot?.lan ?? []);
 	const now = $derived(live.snapshot ? Date.parse(live.snapshot.generatedAt) : Date.now());
 	const lastEventId = $derived(live.snapshot?.lastEventId ?? 0);
 
@@ -140,7 +142,9 @@
 	}
 
 	function deviceName(id: string | undefined): string | undefined {
-		return id ? devices.find((d) => d.id === id)?.name : undefined;
+		return id
+			? (devices.find((d) => d.id === id) ?? lan.find((d) => d.id === id))?.name
+			: undefined;
 	}
 
 	const collectorStatus: Record<CollectorState, Status> = {
@@ -186,7 +190,7 @@
 									{#if device && e.deviceId}
 										·
 										<a
-											href={resolve('/devices/[id]', { id: e.deviceId })}
+											href={devicePath(e.deviceId)}
 											class="text-fg-subtle hover:text-fg hover:underline"
 										>
 											{device}
